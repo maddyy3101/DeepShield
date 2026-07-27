@@ -1,2 +1,24 @@
-package com.deepshield.controller; import com.deepshield.dto.ApiDtos.*; import com.deepshield.entity.*; import com.deepshield.repository.*; import com.deepshield.service.VideoService; import lombok.*; import org.springframework.cache.annotation.Cacheable; import org.springframework.web.bind.annotation.*; import java.util.*;
-@RestController @RequestMapping("/api/dashboard") @RequiredArgsConstructor public class DashboardController {private final VideoRepository videos;private final AnalysisResultRepository results;private final VideoService videoService;@GetMapping @Cacheable("dashboard")public DashboardResponse dashboard(){long total=videos.count(),real=results.countByPrediction(AnalysisResult.Prediction.REAL),fake=results.countByPrediction(AnalysisResult.Prediction.FAKE),pending=videos.countByAnalysisStatus(Video.AnalysisStatus.PENDING);return new DashboardResponse(total,real,fake,pending,0d,videoService.list().stream().limit(10).toList(),Map.of());}}
+package com.deepshield.controller;
+
+import com.deepshield.dto.ApiDtos.DashboardResponse;
+import com.deepshield.service.DashboardService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Exposes aggregate investigation dashboard statistics. */
+@RestController
+@RequestMapping("/api/dashboard")
+@RequiredArgsConstructor
+public class DashboardController {
+    private final DashboardService dashboardService;
+
+    /** Returns the current dashboard metrics. */
+    @GetMapping
+    @Cacheable("dashboard")
+    public DashboardResponse dashboard() {
+        return dashboardService.getDashboard();
+    }
+}

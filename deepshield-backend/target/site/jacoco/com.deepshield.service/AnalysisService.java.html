@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AnalysisService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">DeepShield Backend</a> &gt; <a href="index.source.html" class="el_package">com.deepshield.service</a> &gt; <span class="el_source">AnalysisService.java</span></div><h1>AnalysisService.java</h1><pre class="source lang-java linenums">package com.deepshield.service;
+
+import com.deepshield.client.*;
+import com.deepshield.dto.ApiDtos.*;
+import com.deepshield.entity.*;
+import com.deepshield.mapper.AnalysisResultMapper;
+import com.deepshield.mapper.ArtifactMapper;
+import com.deepshield.mapper.HeatmapMapper;
+import com.deepshield.repository.*;
+import lombok.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.nio.file.*;
+import java.util.*;
+
+@Service
+@RequiredArgsConstructor
+public class AnalysisService {
+    private final VideoService videoService;
+    private final AnalysisResultRepository results;
+    private final ArtifactRepository artifacts;
+    private final HeatmapRepository heatmaps;
+    private final InferenceClient client;
+    private final AnalysisResultMapper analysisResultMapper;
+    private final ArtifactMapper artifactMapper;
+    private final HeatmapMapper heatmapMapper;
+    private final AuditService auditService;
+
+    @Transactional
+    public AnalysisResponse analyze(UUID videoId, User user, String ipAddress, String userAgent) {
+<span class="nc" id="L31">        var v = videoService.get(videoId);</span>
+<span class="nc" id="L32">        v.setAnalysisStatus(Video.AnalysisStatus.PROCESSING);</span>
+<span class="nc" id="L33">        long start = System.currentTimeMillis();</span>
+        try {
+<span class="nc" id="L35">            var response = client.analyze(Paths.get(v.getFilePath()));</span>
+<span class="nc" id="L36">            var r = new AnalysisResult();</span>
+<span class="nc" id="L37">            r.setVideo(v);</span>
+<span class="nc" id="L38">            r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));</span>
+<span class="nc" id="L39">            r.setConfidence(response.confidence());</span>
+<span class="nc" id="L40">            r.setProcessingTime(System.currentTimeMillis() - start);</span>
+<span class="nc" id="L41">            r.setModelVersion(response.modelVersion());</span>
+<span class="nc bnc" id="L42" title="All 2 branches missed.">            r.setMetrics(response.metrics() == null ? &quot;{}&quot; : response.metrics().toString());</span>
+<span class="nc" id="L43">            r = results.save(r);</span>
+<span class="nc bnc" id="L44" title="All 2 branches missed.">            if (response.artifacts() != null)</span>
+<span class="nc bnc" id="L45" title="All 2 branches missed.">                for (var x : response.artifacts().entrySet()) {</span>
+<span class="nc" id="L46">                    var a = new Artifact();</span>
+<span class="nc" id="L47">                    a.setAnalysisResult(r);</span>
+                    try {
+<span class="nc" id="L49">                        a.setType(Artifact.Type.valueOf(x.getKey().replace(&quot;lighting&quot;, &quot;LIGHTING&quot;)</span>
+<span class="nc" id="L50">                                .replace(&quot;blending&quot;, &quot;FACE_BLENDING&quot;).replace(&quot;fft&quot;, &quot;FREQUENCY&quot;)</span>
+<span class="nc" id="L51">                                .replace(&quot;eyeBlink&quot;, &quot;EYE_BLINK&quot;).replace(&quot;headPose&quot;, &quot;HEAD_POSE&quot;).toUpperCase()));</span>
+<span class="nc" id="L52">                    } catch (Exception ignored) {</span>
+<span class="nc" id="L53">                        continue;</span>
+                    }
+<span class="nc" id="L55">                    a.setDetected(x.getValue());</span>
+<span class="nc" id="L56">                    artifacts.save(a);</span>
+                }
+<span class="nc" id="L58">            v.setAnalysisStatus(Video.AnalysisStatus.COMPLETED);</span>
+<span class="nc" id="L59">            auditService.log(user, &quot;ANALYSIS&quot;, &quot;VIDEO&quot;, videoId, ipAddress, userAgent);</span>
+<span class="nc" id="L60">            return toResponse(r);</span>
+<span class="nc" id="L61">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L62">            v.setAnalysisStatus(Video.AnalysisStatus.FAILED);</span>
+<span class="nc" id="L63">            throw e;</span>
+        }
+    }
+
+    public AnalysisResponse get(UUID id) {
+<span class="nc" id="L68">        return toResponse(results.findById(id).orElseThrow(() -&gt; new IllegalArgumentException(&quot;Analysis not found&quot;)));</span>
+    }
+
+    private AnalysisResponse toResponse(AnalysisResult analysis) {
+<span class="nc" id="L72">        var artifactResponses = artifacts.findByAnalysisResultId(analysis.getId()).stream()</span>
+<span class="nc" id="L73">                .map(artifactMapper::toResponse)</span>
+<span class="nc" id="L74">                .toList();</span>
+<span class="nc" id="L75">        var heatmapResponses = heatmaps.findByAnalysisResultId(analysis.getId()).stream()</span>
+<span class="nc" id="L76">                .map(heatmapMapper::toResponse)</span>
+<span class="nc" id="L77">                .toList();</span>
+<span class="nc" id="L78">        return analysisResultMapper.toResponse(analysis, artifactResponses, heatmapResponses);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

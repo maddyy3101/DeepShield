@@ -1,1 +1,30 @@
-package com.deepshield.exception; public final class Exceptions {private Exceptions(){} public static class VideoNotFoundException extends RuntimeException{public VideoNotFoundException(){super("Video not found");}} public static class AnalysisFailedException extends RuntimeException{public AnalysisFailedException(String m,Throwable t){super(m,t);}} public static class DuplicateVideoException extends RuntimeException{public DuplicateVideoException(){super("An identical video was already uploaded");}} public static class StorageException extends RuntimeException{public StorageException(String m,Throwable t){super(m,t);}} }
+package com.deepshield.exception;
+
+public final class Exceptions {
+    private Exceptions() {
+    }
+
+    public static class VideoNotFoundException extends RuntimeException {
+        public VideoNotFoundException() {
+            super("Video not found");
+        }
+    }
+
+    public static class AnalysisFailedException extends RuntimeException {
+        public AnalysisFailedException(String m, Throwable t) {
+            super(m, t);
+        }
+    }
+
+    public static class DuplicateVideoException extends RuntimeException {
+        public DuplicateVideoException() {
+            super("An identical video was already uploaded");
+        }
+    }
+
+    public static class StorageException extends RuntimeException {
+        public StorageException(String m, Throwable t) {
+            super(m, t);
+        }
+    }
+}

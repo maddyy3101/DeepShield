@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AuthService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">DeepShield Backend</a> &gt; <a href="index.source.html" class="el_package">com.deepshield.service</a> &gt; <span class="el_source">AuthService.java</span></div><h1>AuthService.java</h1><pre class="source lang-java linenums">package com.deepshield.service;
+
+import com.deepshield.dto.ApiDtos.*;
+import com.deepshield.entity.*;
+import com.deepshield.mapper.UserMapper;
+import com.deepshield.repository.*;
+import com.deepshield.security.JwtService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.*;
+import java.util.*;
+
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+    private final UserRepository users;
+    private final RoleRepository roles;
+    private final RefreshTokenRepository tokens;
+    private final PasswordEncoder encoder;
+    private final JwtService jwt;
+    private final UserMapper userMapper;
+    private final AuditService auditService;
+    @Value(&quot;${app.jwt.refresh-expiration}&quot;)
+    long refreshMillis;
+
+    @Transactional
+    public TokenResponse register(RegisterRequest r) {
+<span class="nc bnc" id="L31" title="All 2 branches missed.">        if (users.existsByEmailIgnoreCase(r.email()))</span>
+<span class="nc" id="L32">            throw new IllegalArgumentException(&quot;Email is already registered&quot;);</span>
+<span class="nc" id="L33">        var u = new User();</span>
+<span class="nc" id="L34">        u.setName(r.name());</span>
+<span class="nc" id="L35">        u.setEmail(r.email().toLowerCase());</span>
+<span class="nc" id="L36">        u.setPassword(encoder.encode(r.password()));</span>
+<span class="nc" id="L37">        u.setDesignation(r.designation());</span>
+<span class="nc" id="L38">        u.setOrganization(r.organization());</span>
+<span class="nc bnc" id="L39" title="All 2 branches missed.">        Role.RoleName role = &quot;ADMIN&quot;.equals(r.role()) ? Role.RoleName.ADMIN : Role.RoleName.INVESTIGATOR;</span>
+<span class="nc" id="L40">        u.setRole(roles.findByName(role).orElseThrow());</span>
+<span class="nc" id="L41">        users.save(u);</span>
+<span class="nc" id="L42">        return create(u);</span>
+    }
+
+    public TokenResponse login(LoginRequest r, String ipAddress, String userAgent) {
+<span class="fc" id="L46">        var u = users.findByEmailIgnoreCase(r.email())</span>
+<span class="pc" id="L47">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Invalid credentials&quot;));</span>
+<span class="pc bpc" id="L48" title="3 of 4 branches missed.">        if (!encoder.matches(r.password(), u.getPassword()) || u.getStatus() != User.Status.ACTIVE)</span>
+<span class="fc" id="L49">            throw new IllegalArgumentException(&quot;Invalid credentials&quot;);</span>
+<span class="nc" id="L50">        TokenResponse response = create(u);</span>
+<span class="nc" id="L51">        auditService.log(u, &quot;LOGIN&quot;, ipAddress, userAgent);</span>
+<span class="nc" id="L52">        return response;</span>
+    }
+
+    @Transactional
+    public TokenResponse refresh(String raw) {
+<span class="nc" id="L57">        var t = tokens.findByTokenAndRevokedFalse(raw).filter(x -&gt; x.getExpiresAt().isAfter(Instant.now()))</span>
+<span class="nc" id="L58">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;Invalid refresh token&quot;));</span>
+<span class="nc" id="L59">        t.setRevoked(true);</span>
+<span class="nc" id="L60">        return create(t.getUser());</span>
+    }
+
+    private TokenResponse create(User u) {
+<span class="nc" id="L64">        String a = jwt.issue(u.getEmail(), u.getRole().getName().name()), r = UUID.randomUUID().toString();</span>
+<span class="nc" id="L65">        var t = new RefreshToken();</span>
+<span class="nc" id="L66">        t.setToken(r);</span>
+<span class="nc" id="L67">        t.setUser(u);</span>
+<span class="nc" id="L68">        t.setExpiresAt(Instant.now().plusMillis(refreshMillis));</span>
+<span class="nc" id="L69">        tokens.save(t);</span>
+<span class="nc" id="L70">        return new TokenResponse(a, r, &quot;Bearer&quot;, jwt.expiry());</span>
+    }
+
+    public UserResponse profile(User u) {
+<span class="nc" id="L74">        return userMapper.toResponse(u);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

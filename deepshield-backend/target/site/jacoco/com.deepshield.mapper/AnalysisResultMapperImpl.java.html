@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AnalysisResultMapperImpl.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">DeepShield Backend</a> &gt; <a href="index.source.html" class="el_package">com.deepshield.mapper</a> &gt; <span class="el_source">AnalysisResultMapperImpl.java</span></div><h1>AnalysisResultMapperImpl.java</h1><pre class="source lang-java linenums">package com.deepshield.mapper;
+
+import com.deepshield.dto.ApiDtos;
+import com.deepshield.entity.AnalysisResult;
+import com.deepshield.entity.Video;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import javax.annotation.processing.Generated;
+import org.springframework.stereotype.Component;
+
+@Generated(
+    value = &quot;org.mapstruct.ap.MappingProcessor&quot;,
+    date = &quot;2026-07-27T21:00:37+0530&quot;,
+    comments = &quot;version: 1.6.2, compiler: Eclipse JDT (IDE) 3.46.100.v20260624-0231, environment: Java 21.0.11 (Eclipse Adoptium)&quot;
+)
+@Component
+<span class="nc" id="L19">public class AnalysisResultMapperImpl implements AnalysisResultMapper {</span>
+
+    @Override
+    public ApiDtos.AnalysisResponse toResponse(AnalysisResult analysis, List&lt;ApiDtos.ArtifactResponse&gt; artifacts, List&lt;ApiDtos.HeatmapResponse&gt; heatmaps) {
+<span class="nc bnc" id="L23" title="All 6 branches missed.">        if ( analysis == null &amp;&amp; artifacts == null &amp;&amp; heatmaps == null ) {</span>
+<span class="nc" id="L24">            return null;</span>
+        }
+
+<span class="nc" id="L27">        UUID videoId = null;</span>
+<span class="nc" id="L28">        UUID id = null;</span>
+<span class="nc" id="L29">        double confidence = 0.0d;</span>
+<span class="nc" id="L30">        Long processingTime = null;</span>
+<span class="nc" id="L31">        String modelVersion = null;</span>
+<span class="nc" id="L32">        Instant createdAt = null;</span>
+<span class="nc bnc" id="L33" title="All 2 branches missed.">        if ( analysis != null ) {</span>
+<span class="nc" id="L34">            videoId = analysisVideoId( analysis );</span>
+<span class="nc" id="L35">            id = analysis.getId();</span>
+<span class="nc" id="L36">            confidence = analysis.getConfidence();</span>
+<span class="nc" id="L37">            processingTime = analysis.getProcessingTime();</span>
+<span class="nc" id="L38">            modelVersion = analysis.getModelVersion();</span>
+<span class="nc" id="L39">            createdAt = analysis.getCreatedAt();</span>
+        }
+<span class="nc" id="L41">        List&lt;ApiDtos.ArtifactResponse&gt; artifacts1 = null;</span>
+<span class="nc" id="L42">        List&lt;ApiDtos.ArtifactResponse&gt; list = artifacts;</span>
+<span class="nc bnc" id="L43" title="All 2 branches missed.">        if ( list != null ) {</span>
+<span class="nc" id="L44">            artifacts1 = new ArrayList&lt;ApiDtos.ArtifactResponse&gt;( list );</span>
+        }
+<span class="nc" id="L46">        List&lt;ApiDtos.HeatmapResponse&gt; heatmaps1 = null;</span>
+<span class="nc" id="L47">        List&lt;ApiDtos.HeatmapResponse&gt; list1 = heatmaps;</span>
+<span class="nc bnc" id="L48" title="All 2 branches missed.">        if ( list1 != null ) {</span>
+<span class="nc" id="L49">            heatmaps1 = new ArrayList&lt;ApiDtos.HeatmapResponse&gt;( list1 );</span>
+        }
+
+<span class="nc" id="L52">        String prediction = analysis.getPrediction().name();</span>
+
+<span class="nc" id="L54">        ApiDtos.AnalysisResponse analysisResponse = new ApiDtos.AnalysisResponse( id, videoId, prediction, confidence, processingTime, modelVersion, createdAt, artifacts1, heatmaps1 );</span>
+
+<span class="nc" id="L56">        return analysisResponse;</span>
+    }
+
+    private UUID analysisVideoId(AnalysisResult analysisResult) {
+<span class="nc" id="L60">        Video video = analysisResult.getVideo();</span>
+<span class="nc bnc" id="L61" title="All 2 branches missed.">        if ( video == null ) {</span>
+<span class="nc" id="L62">            return null;</span>
+        }
+<span class="nc" id="L64">        return video.getId();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

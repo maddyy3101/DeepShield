@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>VideoController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">DeepShield Backend</a> &gt; <a href="index.source.html" class="el_package">com.deepshield.controller</a> &gt; <span class="el_source">VideoController.java</span></div><h1>VideoController.java</h1><pre class="source lang-java linenums">package com.deepshield.controller;
+
+import com.deepshield.dto.ApiDtos.*;
+import com.deepshield.entity.User;
+import com.deepshield.service.*;
+import lombok.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import java.util.*;
+import jakarta.servlet.http.HttpServletRequest;
+
+@RestController
+@RequestMapping(&quot;/api/videos&quot;)
+@RequiredArgsConstructor
+public class VideoController {
+    private final VideoService videos;
+    private final AnalysisService analysis;
+
+    @PostMapping(&quot;/upload&quot;)
+    @PreAuthorize(&quot;hasAnyRole('ADMIN','INVESTIGATOR','ANALYST')&quot;)
+    public VideoResponse upload(@RequestParam(&quot;videoFile&quot;) MultipartFile f, @AuthenticationPrincipal User u,
+            HttpServletRequest request) {
+<span class="nc" id="L25">        return videos.upload(f, u, request.getRemoteAddr(), request.getHeader(&quot;User-Agent&quot;));</span>
+    }
+
+    @GetMapping
+    public List&lt;VideoResponse&gt; list() {
+<span class="fc" id="L30">        return videos.list();</span>
+    }
+
+    @GetMapping(&quot;/{id}&quot;)
+    public VideoResponse get(@PathVariable UUID id) {
+<span class="nc" id="L35">        return videos.getResponse(id);</span>
+    }
+
+    @DeleteMapping(&quot;/{id}&quot;)
+    @PreAuthorize(&quot;hasAnyRole('ADMIN','INVESTIGATOR')&quot;)
+    public void delete(@PathVariable UUID id, @AuthenticationPrincipal User user, HttpServletRequest request) {
+<span class="nc" id="L41">        videos.delete(id, user, request.getRemoteAddr(), request.getHeader(&quot;User-Agent&quot;));</span>
+<span class="nc" id="L42">    }</span>
+
+    @PostMapping(&quot;/{id}/analyze&quot;)
+    @PreAuthorize(&quot;hasAnyRole('ADMIN','ANALYST')&quot;)
+    public AnalysisResponse analyze(@PathVariable UUID id, @AuthenticationPrincipal User user, HttpServletRequest request) {
+<span class="nc" id="L47">        return analysis.analyze(id, user, request.getRemoteAddr(), request.getHeader(&quot;User-Agent&quot;));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

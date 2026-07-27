@@ -35,6 +35,8 @@ app:
     retries: 2
   cors:
     allowed-origins: "${CORS_ORIGINS:http://localhost:3000}"
+  rate-limit:
+    requests-per-minute: "${RATE_LIMIT_REQUESTS_PER_MINUTE:20}"
 management:
   endpoints:
     web:

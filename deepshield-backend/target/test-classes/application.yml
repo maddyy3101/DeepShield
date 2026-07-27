@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:deepshield;MODE=PostgreSQL;INIT=CREATE DOMAIN IF NOT EXISTS JSONB AS JSON;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+app:
+  jwt:
+    secret: test-signing-key-that-is-long-enough-for-hmac-sha256
+    access-expiration: 900000
+    refresh-expiration: 604800000
+  storage:
+    video-dir: target/test-uploads/videos
+    report-dir: target/test-uploads/reports
+    heatmap-dir: target/test-uploads/heatmaps
+  inference:
+    base-url: http://localhost:8000
+    retries: 0
+  cors:
+    allowed-origins: http://localhost:3000
+  rate-limit:
+    requests-per-minute: 1000

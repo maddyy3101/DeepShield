@@ -21,6 +21,7 @@ com/deepshield/config/SecurityConfig.class
 com/deepshield/dto/ApiDtos$ArtifactResponse.class
 com/deepshield/repository/RefreshTokenRepository.class
 com/deepshield/controller/AuthController.class
+com/deepshield/mapper/VideoMapper.class
 com/deepshield/controller/UserController.class
 com/deepshield/repository/AnalysisResultRepository.class
 com/deepshield/exception/GlobalExceptionHandler.class
@@ -37,11 +38,13 @@ com/deepshield/controller/VideoController.class
 com/deepshield/client/InferenceClient.class
 com/deepshield/entity/User$Status.class
 com/deepshield/entity/Heatmap.class
+com/deepshield/mapper/ArtifactMapper.class
 com/deepshield/service/AuthService.class
 com/deepshield/entity/RefreshToken.class
 com/deepshield/dto/ApiDtos$TokenResponse.class
 com/deepshield/entity/Role.class
 com/deepshield/entity/Role$RoleName.class
+com/deepshield/mapper/HeatmapMapper.class
 com/deepshield/entity/AuditLog.class
 com/deepshield/dto/ApiDtos$RegisterRequest.class
 com/deepshield/entity/Video$Status.class
@@ -49,9 +52,11 @@ com/deepshield/repository/HeatmapRepository.class
 com/deepshield/service/AnalysisService.class
 com/deepshield/entity/Video.class
 com/deepshield/security/JwtService.class
+com/deepshield/mapper/UserMapper.class
 com/deepshield/client/InferenceDtos$Response.class
 com/deepshield/client/InferenceDtos.class
 com/deepshield/dto/ApiDtos$HeatmapResponse.class
 com/deepshield/dto/ApiDtos$VideoResponse.class
 com/deepshield/entity/Artifact.class
+com/deepshield/mapper/AnalysisResultMapper.class
 com/deepshield/controller/ReportController.class

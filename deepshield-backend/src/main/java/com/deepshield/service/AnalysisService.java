@@ -1,2 +1,80 @@
-package com.deepshield.service; import com.deepshield.client.*; import com.deepshield.dto.ApiDtos.*; import com.deepshield.entity.*; import com.deepshield.repository.*; import lombok.*; import org.springframework.stereotype.Service; import org.springframework.transaction.annotation.Transactional; import java.nio.file.*; import java.util.*;
-@Service @RequiredArgsConstructor public class AnalysisService {private final VideoService videoService;private final AnalysisResultRepository results;private final ArtifactRepository artifacts;private final HeatmapRepository heatmaps;private final InferenceClient client;@Transactional public AnalysisResponse analyze(UUID videoId){var v=videoService.get(videoId);v.setAnalysisStatus(Video.AnalysisStatus.PROCESSING);long start=System.currentTimeMillis();try{var response=client.analyze(Paths.get(v.getFilePath()));var r=new AnalysisResult();r.setVideo(v);r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));r.setConfidence(response.confidence());r.setProcessingTime(System.currentTimeMillis()-start);r.setModelVersion(response.modelVersion());r.setMetrics(response.metrics()==null?"{}":response.metrics().toString());r=results.save(r);if(response.artifacts()!=null)for(var x:response.artifacts().entrySet()){var a=new Artifact();a.setAnalysisResult(r);try{a.setType(Artifact.Type.valueOf(x.getKey().replace("lighting","LIGHTING").replace("blending","FACE_BLENDING").replace("fft","FREQUENCY").replace("eyeBlink","EYE_BLINK").replace("headPose","HEAD_POSE").toUpperCase()));}catch(Exception ignored){continue;}a.setDetected(x.getValue());artifacts.save(a);}v.setAnalysisStatus(Video.AnalysisStatus.COMPLETED);return map(r);}catch(RuntimeException e){v.setAnalysisStatus(Video.AnalysisStatus.FAILED);throw e;}} public AnalysisResponse get(UUID id){return map(results.findById(id).orElseThrow(()->new IllegalArgumentException("Analysis not found")));} public AnalysisResponse map(AnalysisResult r){return new AnalysisResponse(r.getId(),r.getVideo().getId(),r.getPrediction().name(),r.getConfidence(),r.getProcessingTime(),r.getModelVersion(),r.getCreatedAt(),artifacts.findByAnalysisResultId(r.getId()).stream().map(a->new ArtifactResponse(a.getType().name(),a.isDetected(),a.getConfidence(),a.getRemarks())).toList(),heatmaps.findByAnalysisResultId(r.getId()).stream().map(h->new HeatmapResponse(h.getFrameNumber(),h.getImagePath(),h.getDescription())).toList());}}
+package com.deepshield.service;
+
+import com.deepshield.client.*;
+import com.deepshield.dto.ApiDtos.*;
+import com.deepshield.entity.*;
+import com.deepshield.mapper.AnalysisResultMapper;
+import com.deepshield.mapper.ArtifactMapper;
+import com.deepshield.mapper.HeatmapMapper;
+import com.deepshield.repository.*;
+import lombok.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.nio.file.*;
+import java.util.*;
+
+@Service
+@RequiredArgsConstructor
+public class AnalysisService {
+    private final VideoService videoService;
+    private final AnalysisResultRepository results;
+    private final ArtifactRepository artifacts;
+    private final HeatmapRepository heatmaps;
+    private final InferenceClient client;
+    private final AnalysisResultMapper analysisResultMapper;
+    private final ArtifactMapper artifactMapper;
+    private final HeatmapMapper heatmapMapper;
+    private final AuditService auditService;
+
+    @Transactional
+    public AnalysisResponse analyze(UUID videoId, User user, String ipAddress, String userAgent) {
+        var v = videoService.get(videoId);
+        v.setAnalysisStatus(Video.AnalysisStatus.PROCESSING);
+        long start = System.currentTimeMillis();
+        try {
+            var response = client.analyze(Paths.get(v.getFilePath()));
+            var r = new AnalysisResult();
+            r.setVideo(v);
+            r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));
+            r.setConfidence(response.confidence());
+            r.setProcessingTime(System.currentTimeMillis() - start);
+            r.setModelVersion(response.modelVersion());
+            r.setMetrics(response.metrics() == null ? "{}" : response.metrics().toString());
+            r = results.save(r);
+            if (response.artifacts() != null)
+                for (var x : response.artifacts().entrySet()) {
+                    var a = new Artifact();
+                    a.setAnalysisResult(r);
+                    try {
+                        a.setType(Artifact.Type.valueOf(x.getKey().replace("lighting", "LIGHTING")
+                                .replace("blending", "FACE_BLENDING").replace("fft", "FREQUENCY")
+                                .replace("eyeBlink", "EYE_BLINK").replace("headPose", "HEAD_POSE").toUpperCase()));
+                    } catch (Exception ignored) {
+                        continue;
+                    }
+                    a.setDetected(x.getValue());
+                    artifacts.save(a);
+                }
+            v.setAnalysisStatus(Video.AnalysisStatus.COMPLETED);
+            auditService.log(user, "ANALYSIS", "VIDEO", videoId, ipAddress, userAgent);
+            return toResponse(r);
+        } catch (RuntimeException e) {
+            v.setAnalysisStatus(Video.AnalysisStatus.FAILED);
+            throw e;
+        }
+    }
+
+    public AnalysisResponse get(UUID id) {
+        return toResponse(results.findById(id).orElseThrow(() -> new IllegalArgumentException("Analysis not found")));
+    }
+
+    private AnalysisResponse toResponse(AnalysisResult analysis) {
+        var artifactResponses = artifacts.findByAnalysisResultId(analysis.getId()).stream()
+                .map(artifactMapper::toResponse)
+                .toList();
+        var heatmapResponses = heatmaps.findByAnalysisResultId(analysis.getId()).stream()
+                .map(heatmapMapper::toResponse)
+                .toList();
+        return analysisResultMapper.toResponse(analysis, artifactResponses, heatmapResponses);
+    }
+}

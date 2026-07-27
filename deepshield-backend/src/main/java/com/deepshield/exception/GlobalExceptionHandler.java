@@ -1,2 +1,39 @@
-package com.deepshield.exception; import org.springframework.http.*; import org.springframework.web.bind.annotation.*; import org.springframework.web.bind.MethodArgumentNotValidException; import java.time.*; import java.util.*;
-@RestControllerAdvice public class GlobalExceptionHandler { @ExceptionHandler(Exceptions.VideoNotFoundException.class) @ResponseStatus(HttpStatus.NOT_FOUND) Map<String,Object> notFound(Exception e){return body(e.getMessage());} @ExceptionHandler({Exceptions.DuplicateVideoException.class,IllegalArgumentException.class}) @ResponseStatus(HttpStatus.BAD_REQUEST) Map<String,Object> bad(Exception e){return body(e.getMessage());} @ExceptionHandler(MethodArgumentNotValidException.class) @ResponseStatus(HttpStatus.BAD_REQUEST) Map<String,Object> validation(MethodArgumentNotValidException e){return body(e.getBindingResult().getFieldErrors().stream().findFirst().map(x->x.getField()+": "+x.getDefaultMessage()).orElse("Validation failed"));} @ExceptionHandler(Exception.class) @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR) Map<String,Object> error(Exception e){return body("Unexpected server error");} private Map<String,Object> body(String m){return Map.of("timestamp",Instant.now(),"message",m);}}
+package com.deepshield.exception;
+
+import org.springframework.http.*;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import java.time.*;
+import java.util.*;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+    @ExceptionHandler(Exceptions.VideoNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    Map<String, Object> notFound(Exception e) {
+        return body(e.getMessage());
+    }
+
+    @ExceptionHandler({ Exceptions.DuplicateVideoException.class, IllegalArgumentException.class })
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    Map<String, Object> bad(Exception e) {
+        return body(e.getMessage());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    Map<String, Object> validation(MethodArgumentNotValidException e) {
+        return body(e.getBindingResult().getFieldErrors().stream().findFirst()
+                .map(x -> x.getField() + ": " + x.getDefaultMessage()).orElse("Validation failed"));
+    }
+
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    Map<String, Object> error(Exception e) {
+        return body("Unexpected server error");
+    }
+
+    private Map<String, Object> body(String m) {
+        return Map.of("timestamp", Instant.now(), "message", m);
+    }
+}
