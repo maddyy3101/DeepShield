@@ -1,0 +1,10 @@
+{
+  "description": "DeepShield is a forensic-detection platform for analyzing deepfake videos and photos, empowering investigators and analysts to verify authenticity with confidence.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

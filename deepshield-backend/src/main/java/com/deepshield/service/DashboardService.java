@@ -1,7 +1,6 @@
 package com.deepshield.service;
 
 import com.deepshield.dto.ApiDtos.DashboardResponse;
-import com.deepshield.dto.ApiDtos.MonthlyStatDto;
 import com.deepshield.entity.AnalysisResult;
 import com.deepshield.entity.Artifact;
 import com.deepshield.entity.Video;
@@ -9,7 +8,6 @@ import com.deepshield.repository.AnalysisResultRepository;
 import com.deepshield.repository.ArtifactRepository;
 import com.deepshield.repository.VideoRepository;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,9 +27,10 @@ public class DashboardService {
         for (Object[] row : artifactRepository.countDetectedByType()) {
             artifactFrequency.put(((Artifact.Type) row[0]).name(), ((Number) row[1]).longValue());
         }
-        List<MonthlyStatDto> monthlyStatistics = videoRepository.countUploadsByMonth().stream()
-                .map(row -> new MonthlyStatDto((String) row[0], ((Number) row[1]).longValue()))
-                .toList();
+        Map<String, Long> monthlyStatistics = new LinkedHashMap<>();
+        for (Object[] row : videoRepository.countUploadsByMonth()) {
+            monthlyStatistics.put((String) row[0], ((Number) row[1]).longValue());
+        }
         return new DashboardResponse(
                 videoRepository.count(),
                 analysisResultRepository.countByPrediction(AnalysisResult.Prediction.REAL),

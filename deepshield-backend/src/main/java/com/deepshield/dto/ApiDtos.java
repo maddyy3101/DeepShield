@@ -18,7 +18,24 @@ public final class ApiDtos {
     public record RefreshRequest(@NotBlank String refreshToken) {
     }
 
+    public record ForgotPasswordRequest(@Email @NotBlank String email) {
+    }
+
+    public record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 8, max = 128) String newPassword) {
+    }
+
+    public record UpdateProfileRequest(String name, String designation, String organization) {
+    }
+
+    public record ChangePasswordRequest(@NotBlank String currentPassword,
+            @NotBlank @Size(min = 8, max = 128) String newPassword) {
+    }
+
     public record TokenResponse(String accessToken, String refreshToken, String tokenType, Instant expiresAt) {
+    }
+
+    /** Wraps token + user so the frontend receives both in one response. */
+    public record AuthResponse(TokenResponse token, UserResponse user) {
     }
 
     public record UserResponse(UUID id, String name, String email, String designation, String organization, String role,
@@ -39,15 +56,14 @@ public final class ApiDtos {
             String modelVersion, Instant createdAt, List<ArtifactResponse> artifacts, List<HeatmapResponse> heatmaps) {
     }
 
-    public record MonthlyStatDto(String month, long uploads) {
+    /** Frontend expects { id, timestamp, userId, userName, action, ip, userAgent }. */
+    public record AuditLogResponse(UUID id, Instant timestamp, UUID userId, String userName, String action,
+            String ip, String userAgent) {
     }
 
-    public record AuditLogResponse(UUID id, UUID userId, String action, String resourceType, String resourceId,
-            String ipAddress, String browser, Instant createdAt) {
-    }
-
+    /** Frontend expects monthlyStatistics as Record<string, number>. */
     public record DashboardResponse(long totalVideos, long realVideos, long fakeVideos, long pendingAnalysis,
             double averageConfidence, List<VideoResponse> recentUploads, Map<String, Long> artifactFrequency,
-            List<MonthlyStatDto> monthlyStatistics) {
+            Map<String, Long> monthlyStatistics) {
     }
 }

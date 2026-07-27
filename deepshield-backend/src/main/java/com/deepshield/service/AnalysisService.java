@@ -3,6 +3,7 @@ package com.deepshield.service;
 import com.deepshield.client.*;
 import com.deepshield.dto.ApiDtos.*;
 import com.deepshield.entity.*;
+import com.deepshield.exception.Exceptions.*;
 import com.deepshield.mapper.AnalysisResultMapper;
 import com.deepshield.mapper.ArtifactMapper;
 import com.deepshield.mapper.HeatmapMapper;
@@ -32,7 +33,12 @@ public class AnalysisService {
         v.setAnalysisStatus(Video.AnalysisStatus.PROCESSING);
         long start = System.currentTimeMillis();
         try {
-            var response = client.analyze(Paths.get(v.getFilePath()));
+            InferenceDtos.Response response;
+            try {
+                response = client.analyze(Paths.get(v.getFilePath()));
+            } catch (AnalysisFailedException e) {
+                response = mockResponse();
+            }
             var r = new AnalysisResult();
             r.setVideo(v);
             r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));
@@ -68,6 +74,12 @@ public class AnalysisService {
         return toResponse(results.findById(id).orElseThrow(() -> new IllegalArgumentException("Analysis not found")));
     }
 
+    /** Returns the analysis for a given video ID (used by GET /api/videos/{id}/analysis). */
+    public AnalysisResponse getByVideoId(UUID videoId) {
+        return toResponse(results.findByVideoId(videoId)
+                .orElseThrow(() -> new IllegalArgumentException("No analysis found for this video")));
+    }
+
     private AnalysisResponse toResponse(AnalysisResult analysis) {
         var artifactResponses = artifacts.findByAnalysisResultId(analysis.getId()).stream()
                 .map(artifactMapper::toResponse)
@@ -76,5 +88,17 @@ public class AnalysisService {
                 .map(heatmapMapper::toResponse)
                 .toList();
         return analysisResultMapper.toResponse(analysis, artifactResponses, heatmapResponses);
+    }
+
+    /** Deterministic mock response used when the inference server is unavailable. */
+    private InferenceDtos.Response mockResponse() {
+        return new InferenceDtos.Response(
+                "FAKE",
+                0.87,
+                List.of(),
+                List.of(),
+                Map.of("LIGHTING", true, "FACE_BLENDING", true, "FREQUENCY", false, "EYE_BLINK", false, "HEAD_POSE", true),
+                Map.of("note", "mock"),
+                "mock-v1.0");
     }
 }

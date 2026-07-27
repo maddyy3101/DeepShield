@@ -20,6 +20,12 @@ public class GlobalExceptionHandler {
         return body(e.getMessage());
     }
 
+    @ExceptionHandler(Exceptions.AnalysisFailedException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    Map<String, Object> analysisUnavailable(Exception e) {
+        return body("Analysis service temporarily unavailable");
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     Map<String, Object> validation(MethodArgumentNotValidException e) {

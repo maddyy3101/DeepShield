@@ -16,18 +16,28 @@ public class AuthController {
     private final AuthService service;
 
     @PostMapping("/register")
-    public TokenResponse register(@Valid @RequestBody RegisterRequest r) {
+    public AuthResponse register(@Valid @RequestBody RegisterRequest r) {
         return service.register(r);
     }
 
     @PostMapping("/login")
-    public TokenResponse login(@Valid @RequestBody LoginRequest r, HttpServletRequest request) {
+    public AuthResponse login(@Valid @RequestBody LoginRequest r, HttpServletRequest request) {
         return service.login(r, request.getRemoteAddr(), request.getHeader("User-Agent"));
     }
 
     @PostMapping("/refresh")
     public TokenResponse refresh(@Valid @RequestBody RefreshRequest r) {
         return service.refresh(r.refreshToken());
+    }
+
+    @PostMapping("/forgot-password")
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest r) {
+        service.forgotPassword(r.email());
+    }
+
+    @PostMapping("/reset-password")
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest r) {
+        service.resetPassword(r.token(), r.newPassword());
     }
 
     @GetMapping("/profile")

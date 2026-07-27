@@ -20,7 +20,7 @@ public class VideoController {
 
     @PostMapping("/upload")
     @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','ANALYST')")
-    public VideoResponse upload(@RequestParam("videoFile") MultipartFile f, @AuthenticationPrincipal User u,
+    public VideoResponse upload(@RequestParam("file") MultipartFile f, @AuthenticationPrincipal User u,
             HttpServletRequest request) {
         return videos.upload(f, u, request.getRemoteAddr(), request.getHeader("User-Agent"));
     }
@@ -45,5 +45,11 @@ public class VideoController {
     @PreAuthorize("hasAnyRole('ADMIN','ANALYST')")
     public AnalysisResponse analyze(@PathVariable UUID id, @AuthenticationPrincipal User user, HttpServletRequest request) {
         return analysis.analyze(id, user, request.getRemoteAddr(), request.getHeader("User-Agent"));
+    }
+
+    /** Frontend calls GET /api/videos/{videoId}/analysis to fetch the analysis for a video. */
+    @GetMapping("/{id}/analysis")
+    public AnalysisResponse getAnalysis(@PathVariable UUID id) {
+        return analysis.getByVideoId(id);
     }
 }

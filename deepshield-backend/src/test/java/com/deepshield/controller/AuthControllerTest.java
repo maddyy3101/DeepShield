@@ -6,7 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.deepshield.dto.ApiDtos.AuthResponse;
 import com.deepshield.dto.ApiDtos.TokenResponse;
+import com.deepshield.dto.ApiDtos.UserResponse;
 import com.deepshield.service.AuthService;
 import com.deepshield.security.JwtFilter;
 import com.deepshield.security.RateLimitFilter;
@@ -28,12 +30,16 @@ class AuthControllerTest {
 
     @Test
     void loginReturnsToken() throws Exception {
-        when(authService.login(any(), any(), any())).thenReturn(new TokenResponse("access", "refresh", "Bearer", Instant.now()));
+        var token = new TokenResponse("access", "refresh", "Bearer", Instant.now());
+        var user = new UserResponse(java.util.UUID.randomUUID(), "Test User", "user@example.com",
+                null, null, "ANALYST", "ACTIVE", Instant.now());
+        when(authService.login(any(), any(), any())).thenReturn(new AuthResponse(token, user));
 
         mockMvc.perform(post("/api/auth/login").contentType("application/json")
                 .content("{\"email\":\"user@example.com\",\"password\":\"password123\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.accessToken").value("access"));
+                .andExpect(jsonPath("$.token.accessToken").value("access"))
+                .andExpect(jsonPath("$.user.email").value("user@example.com"));
     }
 
     @Test

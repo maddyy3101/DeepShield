@@ -13,13 +13,13 @@ import com.deepshield.service.AuditService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 @RestController
-@RequestMapping("/api/report")
+@RequestMapping("/api/reports")
 @RequiredArgsConstructor
 public class ReportController {
     private final PdfReportService reports;
     private final AuditService auditService;
 
-    @GetMapping("/{analysisId}")
+    @GetMapping("/{analysisId}/pdf")
     public ResponseEntity<Resource> download(@PathVariable UUID analysisId, @AuthenticationPrincipal User user,
             HttpServletRequest request) throws Exception {
         Path p = reports.generate(analysisId);
