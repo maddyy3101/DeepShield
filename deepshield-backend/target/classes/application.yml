@@ -1,0 +1,49 @@
+spring:
+  application:
+    name: deepshield-backend
+  datasource:
+    url: "${DB_URL:jdbc:postgresql://localhost:5432/deepshield}"
+    username: "${DB_USERNAME:deepshield}"
+    password: "${DB_PASSWORD:deepshield}"
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  servlet:
+    multipart:
+      max-file-size: "${MAX_UPLOAD_SIZE:2GB}"
+      max-request-size: "${MAX_UPLOAD_SIZE:2GB}"
+  flyway:
+    enabled: true
+  cache:
+    type: simple
+server:
+  port: "${SERVER_PORT:8080}"
+app:
+  jwt:
+    secret: "${JWT_SECRET:change-this-to-a-32-byte-minimum-production-secret-key}"
+    access-expiration: 900000
+    refresh-expiration: 604800000
+  storage:
+    video-dir: "${VIDEO_DIR:./uploads/videos}"
+    report-dir: "${REPORT_DIR:./uploads/reports}"
+    heatmap-dir: "${HEATMAP_DIR:./uploads/heatmaps}"
+  inference:
+    base-url: "${INFERENCE_URL:http://localhost:8000}"
+    connect-timeout: 5s
+    read-timeout: 5m
+    retries: 2
+  cors:
+    allowed-origins: "${CORS_ORIGINS:http://localhost:3000}"
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

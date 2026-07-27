@@ -1,0 +1,1 @@
+package com.deepshield.repository; import com.deepshield.entity.Video; import org.springframework.data.jpa.repository.JpaRepository; import java.util.*; public interface VideoRepository extends JpaRepository<Video,UUID>{boolean existsByFileHash(String fileHash); long countByAnalysisStatus(Video.AnalysisStatus s);}

@@ -1,0 +1,8 @@
+openapi: 3.0.3
+info: { title: DeepShield API, version: 1.0.0 }
+paths:
+  /api/auth/login: { post: { summary: Authenticate a user } }
+  /api/auth/register: { post: { summary: Register investigator } }
+  /api/videos/upload: { post: { summary: Upload forensic video } }
+  /api/videos/{id}/analyze: { post: { summary: Send video to inference service } }
+  /api/report/{analysisId}: { get: { summary: Download PDF investigation report } }
