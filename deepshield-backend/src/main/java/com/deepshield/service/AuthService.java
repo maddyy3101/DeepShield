@@ -38,7 +38,9 @@ public class AuthService {
         u.setDesignation(r.designation());
         u.setOrganization(r.organization());
         Role.RoleName roleName = resolveRole(r.role());
-        u.setRole(roles.findByName(roleName).orElseThrow());
+        Role assignedRole = roles.findByName(roleName)
+                .orElseGet(() -> roles.save(new Role(roleName)));
+        u.setRole(assignedRole);
         users.save(u);
         return authResponse(u);
     }

@@ -45,8 +45,9 @@ class DeepShieldIntegrationTest {
                 + "\"password\":\"password123\",\"role\":\"ANALYST\"}";
         String tokenResponse = mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content(registration)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String token = new com.fasterxml.jackson.databind.ObjectMapper().readTree(tokenResponse).get("accessToken").asText();
-        MockMultipartFile file = new MockMultipartFile("videoFile", "sample.mp4", "video/mp4", new byte[] {1, 2, 3});
+        String token = new com.fasterxml.jackson.databind.ObjectMapper().readTree(tokenResponse)
+                .get("token").get("accessToken").asText();
+        MockMultipartFile file = new MockMultipartFile("file", "sample.mp4", "video/mp4", new byte[] {1, 2, 3});
         String uploadResponse = mockMvc.perform(multipart("/api/videos/upload").file(file)
                 .header("Authorization", "Bearer " + token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").exists()).andReturn().getResponse().getContentAsString();

@@ -49,6 +49,12 @@ public class VideoService {
                 .toList();
     }
 
+    public List<VideoResponse> listForUser(User user) {
+        return videos.findByUploadedByOrderByUploadTimeDesc(user).stream()
+                .map(videoMapper::toResponse)
+                .toList();
+    }
+
     public Video get(UUID id) {
         return videos.findById(id).orElseThrow(VideoNotFoundException::new);
     }

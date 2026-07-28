@@ -2,19 +2,20 @@ spring:
   application:
     name: deepshield-backend
   datasource:
-    url: "${DB_URL:jdbc:postgresql://localhost:5432/deepshield}"
-    username: "${DB_USERNAME:deepshield}"
-    password: "${DB_PASSWORD:deepshield}"
+    url: "${DB_URL:jdbc:h2:mem:deepshield;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE}"
+    username: "${DB_USERNAME:sa}"
+    password: "${DB_PASSWORD:}"
+    driver-class-name: "${DB_DRIVER_CLASS_NAME:org.h2.Driver}"
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate
+      ddl-auto: create-drop
   servlet:
     multipart:
       max-file-size: "${MAX_UPLOAD_SIZE:2GB}"
       max-request-size: "${MAX_UPLOAD_SIZE:2GB}"
   flyway:
-    enabled: true
+    enabled: false
   cache:
     type: simple
 server:
@@ -34,7 +35,7 @@ app:
     read-timeout: 5m
     retries: 2
   cors:
-    allowed-origins: "${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}"
+    allowed-origins: "${CORS_ORIGINS:http://localhost:8443,http://localhost:5173,http://localhost:3000}"
   rate-limit:
     requests-per-minute: "${RATE_LIMIT_REQUESTS_PER_MINUTE:20}"
 management:

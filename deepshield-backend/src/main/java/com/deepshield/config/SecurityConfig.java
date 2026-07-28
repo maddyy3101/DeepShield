@@ -5,6 +5,7 @@ import com.deepshield.security.RateLimitFilter;
 import lombok.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -13,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.*;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.*;
+import java.net.URI;
 import java.util.*;
 
 @Configuration
@@ -29,6 +31,7 @@ public class SecurityConfig {
                 .headers(x -> x.contentTypeOptions(c -> {
                 }).frameOptions(f -> f.deny()))
                 .authorizeHttpRequests(a -> a
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/v3/api-docs.yaml", "/webjars/**", "/actuator/health/**")
                         .permitAll().anyRequest().authenticated())
@@ -44,9 +47,12 @@ public class SecurityConfig {
     @Bean
     CorsConfigurationSource cors(@Value("${app.cors.allowed-origins}") String origins) {
         var c = new CorsConfiguration();
-        c.setAllowedOrigins(Arrays.asList(origins.split(",")));
+        c.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*", "https://localhost:*", "https://127.0.0.1:*"));
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        c.setAllowedHeaders(List.of("*"));
+        c.setAllowCredentials(true);
+        c.setExposedHeaders(List.of("Authorization"));
+        c.setMaxAge(3600L);
         var s = new UrlBasedCorsConfigurationSource();
         s.registerCorsConfiguration("/**", c);
         return s;

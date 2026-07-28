@@ -24,7 +24,7 @@ public class JwtFilter extends OncePerRequestFilter {
         if (h != null && h.startsWith("Bearer ") && jwt.valid(h.substring(7))) {
             users.findByEmailIgnoreCase(jwt.subject(h.substring(7))).ifPresent(u -> {
                 var a = new UsernamePasswordAuthenticationToken(u, null,
-                        AuthorityUtils.createAuthorityList("ROLE_" + u.getRole().getName()));
+                        AuthorityUtils.createAuthorityList("ROLE_" + u.getRole().getName().name()));
                 SecurityContextHolder.getContext().setAuthentication(a);
             });
         }

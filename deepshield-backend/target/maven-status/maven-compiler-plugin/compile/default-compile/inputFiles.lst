@@ -1,6 +1,7 @@
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/DeepShieldApplication.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/client/InferenceClient.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/client/InferenceDtos.java
+/Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/config/MapperConfig.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/config/SecurityConfig.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/controller/AuditController.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/controller/AuthController.java

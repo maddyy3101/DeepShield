@@ -21,7 +21,7 @@ public class AnalysisResult {
     private double confidence;
     private Long processingTime;
     private String modelVersion;
-    @Column(columnDefinition = "jsonb")
+    @Column(columnDefinition = "TEXT")
     private String metrics;
     @Column(nullable = false)
     private Instant createdAt;

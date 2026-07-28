@@ -26,8 +26,8 @@ public class VideoController {
     }
 
     @GetMapping
-    public List<VideoResponse> list() {
-        return videos.list();
+    public List<VideoResponse> list(@AuthenticationPrincipal User u) {
+        return videos.listForUser(u);
     }
 
     @GetMapping("/{id}")
