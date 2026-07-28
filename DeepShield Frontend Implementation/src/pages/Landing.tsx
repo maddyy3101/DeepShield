@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, easeOut } from 'framer-motion';
 import {
   Upload, GitBranch, Eye, Fingerprint, FileCheck,
   ScanEye, Layers, Cpu, FileText, ChevronRight
@@ -22,7 +22,7 @@ const features = [
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
-  visible: (i: number) => ({ opacity: 1, y: 0, transition: { delay: i * 0.12, duration: 0.5, ease: 'easeOut' } }),
+  visible: (i: number) => ({ opacity: 1, y: 0, transition: { delay: i * 0.12, duration: 0.5, ease: easeOut } }),
 };
 
 export default function Landing() {

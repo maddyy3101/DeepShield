@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { adminApi } from '../../api/client';
-import type { UserResponse } from '../../types/api';
+import { useApiQuery } from '../../hooks/useApiQuery';
 
 function RoleBadge({ role }: { role: string }) {
   const map: Record<string, string> = { ADMIN: 'text-accent-warn bg-accent-warn/10', INVESTIGATOR: 'text-accent-alert bg-accent-alert/10', ANALYST: 'text-accent-trust bg-accent-trust/10' };
@@ -8,13 +9,10 @@ function RoleBadge({ role }: { role: string }) {
 }
 
 export default function AdminUsers() {
-  const [users, setUsers] = useState<UserResponse[]>([]);
-  const [loading, setLoading] = useState(true);
+  const fetchUsers = useCallback(() => adminApi.getUsers(), []);
+  const { data: usersData, loading, error, reload } = useApiQuery(fetchUsers);
+  const users = usersData ?? [];
   const [search, setSearch] = useState('');
-
-  useEffect(() => {
-    adminApi.getUsers().then((u) => { setUsers(u); setLoading(false); });
-  }, []);
 
   const filtered = users.filter((u) =>
     [u.name, u.email, u.role, u.organization].some((f) => f?.toLowerCase().includes(search.toLowerCase()))
@@ -35,23 +33,35 @@ export default function AdminUsers() {
         />
       </div>
 
-      <div className="rounded-xl border border-border-subtle overflow-hidden">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-border-subtle bg-bg-surface-alt">
-              {['Name', 'Email', 'Role', 'Organization', 'Status', 'Joined'].map((h) => (
-                <th key={h} className="px-5 py-3 text-left text-xs font-medium text-text-muted">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {loading
-              ? [...Array(4)].map((_, i) => (
-                  <tr key={i} className="border-b border-border-subtle">
-                    {[...Array(6)].map((_, j) => <td key={j} className="px-5 py-4"><div className="h-3 bg-bg-surface-alt rounded animate-pulse" /></td>)}
-                  </tr>
-                ))
-              : filtered.map((u) => (
+      {error ? (
+        <div className="p-8 rounded-xl bg-bg-surface border border-accent-alert/30 text-center max-w-md mx-auto my-10">
+          <AlertTriangle size={32} className="text-accent-alert mx-auto mb-3" />
+          <p className="text-sm text-text-primary mb-4">{error}</p>
+          <button
+            onClick={reload}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-accent-alert text-white text-xs font-semibold rounded-lg hover:bg-red-600 transition-colors"
+          >
+            <RotateCcw size={14} /> Retry
+          </button>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-border-subtle overflow-hidden">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-border-subtle bg-bg-surface-alt">
+                {['Name', 'Email', 'Role', 'Organization', 'Status', 'Joined'].map((h) => (
+                  <th key={h} className="px-5 py-3 text-left text-xs font-medium text-text-muted">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {loading
+                ? [...Array(4)].map((_, i) => (
+                    <tr key={i} className="border-b border-border-subtle">
+                      {[...Array(6)].map((_, j) => <td key={j} className="px-5 py-4"><div className="h-3 bg-bg-surface-alt rounded animate-pulse" /></td>)}
+                    </tr>
+                  ))
+                : filtered.map((u) => (
                   <tr key={u.id} className="border-b border-border-subtle last:border-0 bg-bg-surface hover:bg-bg-surface-alt transition-colors">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
@@ -79,6 +89,7 @@ export default function AdminUsers() {
           <div className="py-12 text-center text-sm text-text-muted">No users match "{search}"</div>
         )}
       </div>
+      )}
     </div>
   );
 }

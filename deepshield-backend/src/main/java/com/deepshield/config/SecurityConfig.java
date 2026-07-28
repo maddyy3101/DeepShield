@@ -47,7 +47,11 @@ public class SecurityConfig {
     @Bean
     CorsConfigurationSource cors(@Value("${app.cors.allowed-origins}") String origins) {
         var c = new CorsConfiguration();
-        c.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*", "https://localhost:*", "https://127.0.0.1:*"));
+        List<String> allowedList = Arrays.stream(origins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        c.setAllowedOriginPatterns(allowedList);
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         c.setAllowedHeaders(List.of("*"));
         c.setAllowCredentials(true);

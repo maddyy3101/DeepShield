@@ -88,7 +88,7 @@ export default function App() {
         {/* User area */}
         <Route element={<AppLayout />}>
           <Route path="/app/dashboard" element={<UserDashboard />} />
-          <Route path="/app/new-analysis" element={<NewAnalysis />} />
+          <Route path="/app/new-analysis" element={<RouteGuard disallowInvestigator><NewAnalysis /></RouteGuard>} />
           <Route path="/app/cases" element={<Cases />} />
           <Route path="/app/cases/:id" element={<AnalysisReport />} />
           <Route path="/app/cases/:id/frames" element={<FrameAnalysis />} />

@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Video, Image, Upload, CheckCircle2 } from 'lucide-react';
 import { videosApi } from '../../api/client';
+import { getErrorMessage } from '../../api/errorMessage';
 
 type Step = 'type' | 'upload' | 'analyzing';
 type MediaType = 'video' | 'photo';
@@ -57,9 +58,9 @@ export default function NewAnalysis() {
       const analysis = await videosApi.analyze(uploaded.id);
       clearInterval(interval);
       navigate(`/app/cases/${analysis.videoId}`);
-    } catch {
+    } catch (err) {
       clearInterval(interval);
-      setError('Analysis failed. Please try again.');
+      setError(getErrorMessage(err));
       setStep('upload');
     }
   };

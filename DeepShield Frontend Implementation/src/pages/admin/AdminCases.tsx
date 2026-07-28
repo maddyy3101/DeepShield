@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { adminApi } from '../../api/client';
-import type { VideoResponse } from '../../types/api';
+import { useApiQuery } from '../../hooks/useApiQuery';
 
 const UPLOADED_BY: Record<string, string> = {
   v1: 'Alex Morgan', v2: 'Sarah Chen', v3: 'Priya Sharma',
@@ -14,13 +15,10 @@ const VERDICTS: Record<string, { p: string; c: number }> = {
 };
 
 export default function AdminCases() {
-  const [videos, setVideos] = useState<VideoResponse[]>([]);
-  const [loading, setLoading] = useState(true);
+  const fetchVideos = useCallback(() => adminApi.getAllVideos(), []);
+  const { data: videosData, loading, error, reload } = useApiQuery(fetchVideos);
+  const videos = videosData ?? [];
   const [filter, setFilter] = useState('ALL');
-
-  useEffect(() => {
-    adminApi.getAllVideos().then((v) => { setVideos(v); setLoading(false); });
-  }, []);
 
   const filtered = filter === 'ALL' ? videos : videos.filter((v) => v.analysisStatus === filter);
 
@@ -43,7 +41,19 @@ export default function AdminCases() {
         ))}
       </div>
 
-      <div className="rounded-xl border border-border-subtle overflow-hidden">
+      {error ? (
+        <div className="p-8 rounded-xl bg-bg-surface border border-accent-alert/30 text-center max-w-md mx-auto my-10">
+          <AlertTriangle size={32} className="text-accent-alert mx-auto mb-3" />
+          <p className="text-sm text-text-primary mb-4">{error}</p>
+          <button
+            onClick={reload}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-accent-alert text-white text-xs font-semibold rounded-lg hover:bg-red-600 transition-colors"
+          >
+            <RotateCcw size={14} /> Retry
+          </button>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-border-subtle overflow-hidden">
         <table className="w-full">
           <thead>
             <tr className="border-b border-border-subtle bg-bg-surface-alt">
@@ -88,6 +98,7 @@ export default function AdminCases() {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }

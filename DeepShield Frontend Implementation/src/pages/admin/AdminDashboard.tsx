@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { TrendingUp, Eye, AlertTriangle, Clock, Activity } from 'lucide-react';
+import { TrendingUp, Eye, AlertTriangle, Clock, Activity, RotateCcw } from 'lucide-react';
 import { adminApi } from '../../api/client';
-import type { DashboardResponse } from '../../types/api';
+import { useApiQuery } from '../../hooks/useApiQuery';
 
 const CustomTooltip = ({ active, payload, label }: { active?: boolean; payload?: Array<{ value: number; color: string }>; label?: string }) => {
   if (active && payload?.length) {
@@ -19,12 +19,8 @@ const CustomTooltip = ({ active, payload, label }: { active?: boolean; payload?:
 };
 
 export default function AdminDashboard() {
-  const [data, setData] = useState<DashboardResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    adminApi.getDashboard().then((d) => { setData(d); setLoading(false); });
-  }, []);
+  const fetchDashboard = useCallback(() => adminApi.getDashboard(), []);
+  const { data, loading, error, reload } = useApiQuery(fetchDashboard);
 
   const monthlyData = data?.monthlyStatistics
     ? Object.entries(data.monthlyStatistics).map(([month, count]) => ({ month: month.replace(' 20', " '"), uploads: count }))
@@ -51,7 +47,18 @@ export default function AdminDashboard() {
         <p className="text-text-muted text-sm">Real-time forensics activity across all users.</p>
       </div>
 
-      {loading ? (
+      {error ? (
+        <div className="p-8 rounded-xl bg-bg-surface border border-accent-alert/30 text-center max-w-md mx-auto my-10">
+          <AlertTriangle size={32} className="text-accent-alert mx-auto mb-3" />
+          <p className="text-sm text-text-primary mb-4">{error}</p>
+          <button
+            onClick={reload}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-accent-alert text-white text-xs font-semibold rounded-lg hover:bg-red-600 transition-colors"
+          >
+            <RotateCcw size={14} /> Retry
+          </button>
+        </div>
+      ) : loading ? (
         <div className="grid sm:grid-cols-5 gap-4 mb-8">{[...Array(5)].map((_, i) => <div key={i} className="h-24 bg-bg-surface rounded-xl animate-pulse" />)}</div>
       ) : (
         <div className="grid sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">

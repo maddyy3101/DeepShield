@@ -28,21 +28,23 @@ export default function AppNav() {
             <span className="font-['Space_Grotesk'] font-bold text-base text-text-primary">DeepShield</span>
           </Link>
           <nav className="hidden md:flex items-center gap-1">
-            {navItems.map(({ to, icon: Icon, label }) => {
-              const active = location.pathname === to || location.pathname.startsWith(to + '/');
-              return (
-                <Link
-                  key={to}
-                  to={to}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                    active ? 'bg-bg-surface-alt text-text-primary' : 'text-text-muted hover:text-text-primary hover:bg-bg-surface-alt'
-                  }`}
-                >
-                  <Icon size={15} />
-                  {label}
-                </Link>
-              );
-            })}
+            {navItems
+              .filter(({ to }) => !(to === '/app/new-analysis' && user?.role === 'INVESTIGATOR'))
+              .map(({ to, icon: Icon, label }) => {
+                const active = location.pathname === to || location.pathname.startsWith(to + '/');
+                return (
+                  <Link
+                    key={to}
+                    to={to}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                      active ? 'bg-bg-surface-alt text-text-primary' : 'text-text-muted hover:text-text-primary hover:bg-bg-surface-alt'
+                    }`}
+                  >
+                    <Icon size={15} />
+                    {label}
+                  </Link>
+                );
+              })}
           </nav>
         </div>
         <div className="flex items-center gap-3">

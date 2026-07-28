@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ScanFace, Eye, EyeOff } from 'lucide-react';
 import { authApi } from '../api/client';
+import { getErrorMessage } from '../api/errorMessage';
 import { useAuthStore } from '../store/authStore';
 
 export default function Login() {
@@ -23,8 +24,8 @@ export default function Login() {
       const { token, user } = await authApi.login(loginForm);
       setAuth(user, token);
       navigate(user.role === 'ADMIN' ? '/admin/dashboard' : '/app/dashboard');
-    } catch {
-      setError('Invalid credentials. Try any email with the mock adapter.');
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -38,8 +39,8 @@ export default function Login() {
       const { token, user } = await authApi.register(regForm);
       setAuth(user, token);
       navigate('/app/dashboard');
-    } catch {
-      setError('Registration failed. Please try again.');
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }

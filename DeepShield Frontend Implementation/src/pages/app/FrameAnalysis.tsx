@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, RotateCcw } from 'lucide-react';
 import { videosApi } from '../../api/client';
-import type { AnalysisResponse } from '../../types/api';
+import { useApiQuery } from '../../hooks/useApiQuery';
 
 const MOCK_FRAMES = Array.from({ length: 24 }, (_, i) => ({
   n: (i + 1) * 12,
@@ -13,15 +13,14 @@ const MOCK_FRAMES = Array.from({ length: 24 }, (_, i) => ({
 
 export default function FrameAnalysis() {
   const { id } = useParams();
-  const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
+  const fetchAnalysis = useCallback(() => {
+    if (!id) return Promise.reject(new Error('Missing analysis ID'));
+    return videosApi.getAnalysis(id);
+  }, [id]);
+
+  const { data: analysis, loading, error, reload } = useApiQuery(fetchAnalysis);
   const [selected, setSelected] = useState(0);
   const [viewMode, setViewMode] = useState<'original' | 'heatmap' | 'split'>('original');
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (!id) return;
-    videosApi.getAnalysis(id).then((a) => { setAnalysis(a); setLoading(false); });
-  }, [id]);
 
   const frame = MOCK_FRAMES[selected];
 
@@ -40,7 +39,19 @@ export default function FrameAnalysis() {
         {loading ? 'Loading…' : `${analysis?.heatmaps.length ?? 0} suspicious frames flagged · ${MOCK_FRAMES.length} frames analyzed`}
       </p>
 
-      <div className="grid lg:grid-cols-3 gap-6">
+      {error ? (
+        <div className="p-8 rounded-xl bg-bg-surface border border-accent-alert/30 text-center max-w-md mx-auto my-10">
+          <AlertTriangle size={32} className="text-accent-alert mx-auto mb-3" />
+          <p className="text-sm text-text-primary mb-4">{error}</p>
+          <button
+            onClick={reload}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-accent-alert text-white text-xs font-semibold rounded-lg hover:bg-red-600 transition-colors"
+          >
+            <RotateCcw size={14} /> Retry
+          </button>
+        </div>
+      ) : (
+        <div className="grid lg:grid-cols-3 gap-6">
         {/* Main viewer */}
         <div className="lg:col-span-2">
           <div className="flex gap-2 mb-3">
@@ -158,6 +169,7 @@ export default function FrameAnalysis() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

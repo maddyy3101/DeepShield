@@ -144,3 +144,14 @@ export const adminApi = {
     return data;
   },
 };
+
+export const reportsApi = {
+  async downloadPdf(analysisId: string): Promise<Blob> {
+    if (USE_MOCK) {
+      return new Blob([`Mock PDF report content for analysis ${analysisId}`], { type: 'application/pdf' });
+    }
+    const { data } = await axiosInstance.get(`/api/reports/${analysisId}/pdf`, { responseType: 'blob' });
+    return data;
+  },
+};
+

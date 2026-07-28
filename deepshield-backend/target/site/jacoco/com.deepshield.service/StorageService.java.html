@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>StorageService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">DeepShield Backend</a> &gt; <a href="index.source.html" class="el_package">com.deepshield.service</a> &gt; <span class="el_source">StorageService.java</span></div><h1>StorageService.java</h1><pre class="source lang-java linenums">package com.deepshield.service;
+
+import com.deepshield.exception.Exceptions.StorageException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.*;
+import java.nio.file.*;
+import java.security.*;
+import java.util.*;
+
+@Service
+public class StorageService {
+    private final Path videos, reports, heatmaps;
+
+    public StorageService(@Value(&quot;${app.storage.video-dir}&quot;) String v, @Value(&quot;${app.storage.report-dir}&quot;) String r,
+<span class="fc" id="L17">            @Value(&quot;${app.storage.heatmap-dir}&quot;) String h) {</span>
+<span class="fc" id="L18">        videos = Paths.get(v).toAbsolutePath().normalize();</span>
+<span class="fc" id="L19">        reports = Paths.get(r).toAbsolutePath().normalize();</span>
+<span class="fc" id="L20">        heatmaps = Paths.get(h).toAbsolutePath().normalize();</span>
+        try {
+<span class="fc" id="L22">            Files.createDirectories(videos);</span>
+<span class="fc" id="L23">            Files.createDirectories(reports);</span>
+<span class="fc" id="L24">            Files.createDirectories(heatmaps);</span>
+<span class="nc" id="L25">        } catch (IOException e) {</span>
+<span class="nc" id="L26">            throw new StorageException(&quot;Cannot initialize storage&quot;, e);</span>
+<span class="fc" id="L27">        }</span>
+<span class="fc" id="L28">    }</span>
+
+    public String storeVideo(MultipartFile f, String hash) {
+        try {
+<span class="fc" id="L32">            String ext = extension(f.getOriginalFilename());</span>
+<span class="fc" id="L33">            Path p = videos.resolve(hash + ext);</span>
+<span class="fc" id="L34">            Files.copy(f.getInputStream(), p, StandardCopyOption.REPLACE_EXISTING);</span>
+<span class="fc" id="L35">            return p.toString();</span>
+<span class="nc" id="L36">        } catch (IOException e) {</span>
+<span class="nc" id="L37">            throw new StorageException(&quot;Could not store video&quot;, e);</span>
+        }
+    }
+
+    public String hash(MultipartFile f) {
+<span class="fc" id="L42">        try (var in = f.getInputStream()) {</span>
+<span class="fc" id="L43">            var d = MessageDigest.getInstance(&quot;SHA-256&quot;);</span>
+<span class="fc" id="L44">            byte[] b = new byte[8192];</span>
+<span class="fc bfc" id="L45" title="All 2 branches covered.">            for (int n; (n = in.read(b)) != -1;)</span>
+<span class="fc" id="L46">                d.update(b, 0, n);</span>
+<span class="fc" id="L47">            return HexFormat.of().formatHex(d.digest());</span>
+<span class="nc" id="L48">        } catch (IOException | NoSuchAlgorithmException e) {</span>
+<span class="nc" id="L49">            throw new StorageException(&quot;Could not hash video&quot;, e);</span>
+        }
+    }
+
+    public Path report(UUID id) {
+<span class="nc" id="L54">        return reports.resolve(&quot;investigation-&quot; + id + &quot;.pdf&quot;);</span>
+    }
+
+    public void delete(String path) {
+        try {
+<span class="nc" id="L59">            Files.deleteIfExists(Paths.get(path));</span>
+<span class="nc" id="L60">        } catch (IOException e) {</span>
+<span class="nc" id="L61">            throw new StorageException(&quot;Could not delete file&quot;, e);</span>
+<span class="nc" id="L62">        }</span>
+<span class="nc" id="L63">    }</span>
+
+    private String extension(String n) {
+<span class="pc bpc" id="L66" title="1 of 2 branches missed.">        int i = n == null ? -1 : n.lastIndexOf('.');</span>
+<span class="pc bpc" id="L67" title="1 of 2 branches missed.">        return i &lt; 0 ? &quot;&quot; : n.substring(i);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

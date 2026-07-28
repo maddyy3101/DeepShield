@@ -1,8 +1,10 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Download, Layers, ChevronRight, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
-import { videosApi } from '../../api/client';
+import { Download, Layers, ChevronRight, CheckCircle2, XCircle, AlertCircle, RotateCcw } from 'lucide-react';
+import { videosApi, reportsApi } from '../../api/client';
+import { useApiQuery } from '../../hooks/useApiQuery';
+import { getErrorMessage } from '../../api/errorMessage';
 import type { AnalysisResponse, ArtifactResponse } from '../../types/api';
 
 function ConfidenceGauge({ value, prediction }: { value: number; prediction: 'REAL' | 'FAKE' }) {
@@ -139,18 +141,55 @@ function HeatmapViewer({ heatmaps }: { heatmaps: AnalysisResponse['heatmaps'] })
 
 export default function AnalysisReport() {
   const { id } = useParams();
-  const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (!id) return;
-    videosApi.getAnalysis(id).then((a) => { setAnalysis(a); setLoading(false); });
+  const fetchAnalysis = useCallback(() => {
+    if (!id) return Promise.reject(new Error('Missing analysis ID'));
+    return videosApi.getAnalysis(id);
   }, [id]);
+
+  const { data: analysis, loading, error, reload } = useApiQuery(fetchAnalysis);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadErr, setDownloadErr] = useState('');
+
+  const handleDownloadPdf = async () => {
+    if (!id) return;
+    setDownloading(true);
+    setDownloadErr('');
+    try {
+      const blob = await reportsApi.downloadPdf(id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `deepshield-report-${id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setDownloadErr(getErrorMessage(err));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   if (loading) return (
     <div className="max-w-5xl mx-auto px-6 py-10">
       <div className="h-64 bg-bg-surface rounded-2xl animate-pulse mb-6" />
       <div className="grid grid-cols-2 gap-4">{[...Array(4)].map((_, i) => <div key={i} className="h-24 bg-bg-surface rounded-xl animate-pulse" />)}</div>
+    </div>
+  );
+
+  if (error) return (
+    <div className="max-w-5xl mx-auto px-6 py-10 text-center">
+      <div className="p-8 rounded-xl bg-bg-surface border border-accent-alert/30 max-w-md mx-auto my-10">
+        <AlertCircle size={36} className="text-accent-alert mx-auto mb-3" />
+        <p className="text-sm text-text-primary mb-4">{error}</p>
+        <button
+          onClick={reload}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-accent-alert text-white text-xs font-semibold rounded-lg hover:bg-red-600 transition-colors"
+        >
+          <RotateCcw size={14} /> Retry
+        </button>
+      </div>
     </div>
   );
 
@@ -246,7 +285,7 @@ export default function AnalysisReport() {
       )}
 
       {/* Actions */}
-      <div className="flex gap-3 flex-wrap">
+      <div className="flex gap-3 flex-wrap flex-col sm:flex-row sm:items-center">
         <Link
           to={`/app/cases/${id}/frames`}
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-bg-surface border border-border-subtle text-sm font-medium text-text-primary rounded-xl hover:border-text-muted transition-colors"
@@ -254,12 +293,13 @@ export default function AnalysisReport() {
           Frame-by-frame analysis <ChevronRight size={15} />
         </Link>
         <button
-          disabled
-          className="inline-flex items-center gap-2 px-5 py-2.5 bg-bg-surface border border-border-subtle text-sm font-medium text-text-muted rounded-xl opacity-40 cursor-not-allowed"
-          title="PDF download available after backend integration"
+          onClick={handleDownloadPdf}
+          disabled={downloading}
+          className="inline-flex items-center gap-2 px-5 py-2.5 bg-accent-alert text-white text-sm font-medium rounded-xl hover:bg-red-600 transition-colors disabled:opacity-50"
         >
-          <Download size={15} /> Download PDF report
+          <Download size={15} /> {downloading ? 'Downloading…' : 'Download PDF report'}
         </button>
+        {downloadErr && <span className="text-xs text-accent-alert">{downloadErr}</span>}
       </div>
     </div>
   );
