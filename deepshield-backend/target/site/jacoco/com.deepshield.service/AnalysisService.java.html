@@ -36,9 +36,9 @@ public class AnalysisService {
             InferenceDtos.Response response;
             try {
 <span class="fc" id="L38">                response = client.analyze(Paths.get(v.getFilePath()));</span>
-<span class="nc" id="L39">            } catch (AnalysisFailedException e) {</span>
+<span class="pc" id="L39">            } catch (AnalysisFailedException e) {</span>
 <span class="nc" id="L40">                response = mockResponse();</span>
-<span class="fc" id="L41">            }</span>
+            }
 <span class="fc" id="L42">            var r = new AnalysisResult();</span>
 <span class="fc" id="L43">            r.setVideo(v);</span>
 <span class="fc" id="L44">            r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));</span>
@@ -55,12 +55,12 @@ public class AnalysisService {
 <span class="fc" id="L55">                        a.setType(Artifact.Type.valueOf(x.getKey().replace(&quot;lighting&quot;, &quot;LIGHTING&quot;)</span>
 <span class="fc" id="L56">                                .replace(&quot;blending&quot;, &quot;FACE_BLENDING&quot;).replace(&quot;fft&quot;, &quot;FREQUENCY&quot;)</span>
 <span class="fc" id="L57">                                .replace(&quot;eyeBlink&quot;, &quot;EYE_BLINK&quot;).replace(&quot;headPose&quot;, &quot;HEAD_POSE&quot;).toUpperCase()));</span>
-<span class="nc" id="L58">                    } catch (Exception ignored) {</span>
+<span class="pc" id="L58">                    } catch (Exception ignored) {</span>
 <span class="nc" id="L59">                        continue;</span>
-<span class="fc" id="L60">                    }</span>
+                    }
 <span class="fc" id="L61">                    a.setDetected(x.getValue());</span>
 <span class="fc" id="L62">                    artifacts.save(a);</span>
-<span class="fc" id="L63">                }</span>
+                }
 <span class="fc" id="L64">            v.setAnalysisStatus(Video.AnalysisStatus.COMPLETED);</span>
 <span class="fc" id="L65">            auditService.log(user, &quot;ANALYSIS&quot;, &quot;VIDEO&quot;, videoId, ipAddress, userAgent);</span>
 <span class="fc" id="L66">            return toResponse(r);</span>
@@ -93,13 +93,13 @@ public class AnalysisService {
     /** Deterministic mock response used when the inference server is unavailable. */
     private InferenceDtos.Response mockResponse() {
 <span class="nc" id="L95">        return new InferenceDtos.Response(</span>
-                &quot;FAKE&quot;,
-                0.87,
+<span class="nc" id="L96">                &quot;FAKE&quot;,</span>
+<span class="nc" id="L97">                0.87,</span>
 <span class="nc" id="L98">                List.of(),</span>
 <span class="nc" id="L99">                List.of(),</span>
 <span class="nc" id="L100">                Map.of(&quot;LIGHTING&quot;, true, &quot;FACE_BLENDING&quot;, true, &quot;FREQUENCY&quot;, false, &quot;EYE_BLINK&quot;, false, &quot;HEAD_POSE&quot;, true),</span>
 <span class="nc" id="L101">                Map.of(&quot;note&quot;, &quot;mock&quot;),</span>
-                &quot;mock-v1.0&quot;);
+<span class="nc" id="L102">                &quot;mock-v1.0&quot;);</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

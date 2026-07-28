@@ -34,7 +34,6 @@ class DashboardServiceTest {
         when(analysisResultRepository.countByPrediction(AnalysisResult.Prediction.FAKE)).thenReturn(2L);
         when(analysisResultRepository.averageConfidence()).thenReturn(89.5D);
         when(artifactRepository.countDetectedByType()).thenReturn(List.of());
-        when(videoRepository.countUploadsByMonth()).thenReturn(List.of());
         when(videoService.list()).thenReturn(List.of());
 
         assertEquals(3L, dashboardService.getDashboard().totalVideos());

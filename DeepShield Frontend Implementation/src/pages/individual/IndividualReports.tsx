@@ -1,0 +1,213 @@
+import { useEffect, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { Download, Layers, ChevronRight, CheckCircle2, XCircle, FileText, Clock } from 'lucide-react';
+import { videosApi } from '../../api/client';
+import type { AnalysisResponse, ArtifactResponse, VideoResponse } from '../../types/api';
+
+function ConfidenceGauge({ value, prediction }: { value: number; prediction: 'REAL' | 'FAKE' }) {
+  const pct = Math.round(value * 100);
+  const color = prediction === 'FAKE' ? '#E11D2E' : '#22D3EE';
+  const r = 80;
+  const circ = 2 * Math.PI * r;
+  const [animated, setAnimated] = useState(0);
+  useEffect(() => { const t = setTimeout(() => setAnimated(pct), 100); return () => clearTimeout(t); }, [pct]);
+  const offset = circ - (animated / 100) * circ * 0.75;
+  return (
+    <div className="relative w-48 h-48 mx-auto">
+      <svg viewBox="0 0 200 200" className="w-full h-full -rotate-[135deg]">
+        <circle cx="100" cy="100" r={r} fill="none" stroke="#242832" strokeWidth="14" strokeDasharray={`${circ * 0.75} ${circ * 0.25}`} strokeLinecap="round" />
+        <circle cx="100" cy="100" r={r} fill="none" stroke={color} strokeWidth="14" strokeDasharray={`${circ * 0.75} ${circ * 0.25}`} strokeDashoffset={offset} strokeLinecap="round" style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1)' }} />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="font-['Space_Grotesk'] text-3xl font-bold" style={{ color }}>{animated}%</span>
+        <span className="text-xs text-text-muted mt-1">confidence</span>
+      </div>
+    </div>
+  );
+}
+
+function ArtifactRow({ a }: { a: ArtifactResponse }) {
+  return (
+    <div className={`flex items-center gap-3 p-3 rounded-lg ${a.detected ? 'bg-accent-alert/5' : 'bg-bg-surface-alt'}`}>
+      {a.detected ? <XCircle size={14} className="text-accent-alert flex-shrink-0" /> : <CheckCircle2 size={14} className="text-accent-trust flex-shrink-0" />}
+      <span className="text-sm text-text-primary flex-1">{a.type}</span>
+      <span className={`text-xs font-bold ${a.detected ? 'text-accent-alert' : 'text-accent-trust'}`}>
+        {a.confidence != null ? `${Math.round(a.confidence * 100)}%` : '—'}
+      </span>
+    </div>
+  );
+}
+
+function ReportDetail({ analysis }: { analysis: AnalysisResponse }) {
+  const isFake = analysis.prediction === 'FAKE';
+  const topArtifact = analysis.artifacts.filter((a) => a.detected).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))[0];
+
+  return (
+    <div>
+      {/* Verdict */}
+      <div className={`p-6 rounded-2xl border mb-5 ${isFake ? 'border-accent-alert/30 bg-accent-alert/5' : 'border-accent-trust/30 bg-accent-trust/5'}`}>
+        <div className="grid sm:grid-cols-2 gap-6 items-center">
+          <div>
+            <span className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded-full mb-4 ${isFake ? 'bg-accent-alert/10 text-accent-alert' : 'bg-accent-trust/10 text-accent-trust'}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${isFake ? 'bg-accent-alert animate-pulse' : 'bg-accent-trust'}`} />
+              {analysis.prediction}
+            </span>
+            <h2 className="font-['Space_Grotesk'] text-2xl font-bold mb-2">
+              {isFake ? 'Manipulation detected' : 'No manipulation detected'}
+            </h2>
+            <p className="text-text-muted text-sm leading-relaxed mb-4">
+              {isFake
+                ? `Multi-branch analysis found evidence of synthetic manipulation with ${Math.round(analysis.confidence * 100)}% confidence.`
+                : 'No significant manipulation artifacts detected across all analysis dimensions.'}
+            </p>
+            <div className="text-xs text-text-muted">
+              Model: {analysis.modelVersion} · {new Date(analysis.createdAt).toLocaleString()}
+            </div>
+          </div>
+          <ConfidenceGauge value={analysis.confidence} prediction={analysis.prediction} />
+        </div>
+      </div>
+
+      {/* Manipulation attribution */}
+      {isFake && topArtifact && (
+        <div className="p-5 rounded-2xl border border-accent-alert/40 bg-gradient-to-br from-accent-alert/10 to-bg-surface mb-5">
+          <div className="flex items-center gap-2 mb-3">
+            <Layers size={16} className="text-accent-alert" />
+            <h3 className="font-['Space_Grotesk'] font-bold text-base">Manipulation Attribution</h3>
+          </div>
+          <div className="flex items-center gap-3 p-3 rounded-xl bg-bg-surface border border-border-subtle">
+            <span className="text-lg">🔬</span>
+            <div className="flex-1">
+              <p className="text-sm font-semibold text-text-primary">{topArtifact.type}</p>
+              <p className="text-xs text-text-muted mt-0.5">{topArtifact.remarks}</p>
+            </div>
+            <div className="text-right">
+              <p className="font-['Space_Grotesk'] text-xl font-bold text-accent-alert">{Math.round((topArtifact.confidence ?? 0) * 100)}%</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Artifacts */}
+      <div className="mb-4">
+        <h3 className="font-['Space_Grotesk'] font-bold text-sm text-text-muted uppercase tracking-wider mb-3">Artifact breakdown</h3>
+        <div className="space-y-2">
+          {analysis.artifacts.map((a) => <ArtifactRow key={a.type} a={a} />)}
+        </div>
+      </div>
+
+      <div className="flex gap-3 flex-wrap pt-2">
+        <a
+          href={`/app/cases/${analysis.videoId}/frames`}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-bg-surface border border-border-subtle text-xs font-medium text-text-primary rounded-xl hover:border-text-muted transition-colors"
+        >
+          Frame-by-frame <ChevronRight size={13} />
+        </a>
+        <button disabled className="inline-flex items-center gap-2 px-4 py-2 bg-bg-surface border border-border-subtle text-xs font-medium text-text-muted rounded-xl opacity-40 cursor-not-allowed">
+          <Download size={13} /> PDF report
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const KNOWN_IDS = ['v1', 'v2', 'v4', 'v6'];
+
+export default function IndividualReports() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [videos, setVideos] = useState<VideoResponse[]>([]);
+  const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(id ?? null);
+  const [loading, setLoading] = useState(true);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+
+  useEffect(() => {
+    videosApi.list().then((v) => {
+      const completed = v.filter((vv) => vv.analysisStatus === 'COMPLETED');
+      setVideos(completed);
+      if (!selectedId && completed.length > 0) setSelectedId(completed[0].id);
+      setLoading(false);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    setAnalysisLoading(true);
+    videosApi.getAnalysis(selectedId).then((a) => { setAnalysis(a); setAnalysisLoading(false); });
+  }, [selectedId]);
+
+  const selectVideo = (vid: string) => {
+    setSelectedId(vid);
+    navigate(`/individual/reports/${vid}`, { replace: true });
+  };
+
+  return (
+    <div className="max-w-5xl mx-auto px-6 py-10">
+      <div className="mb-8">
+        <h1 className="font-['Space_Grotesk'] text-3xl font-bold mb-1">Reports</h1>
+        <p className="text-text-muted text-sm">Your completed analysis results.</p>
+      </div>
+
+      {loading ? (
+        <div className="space-y-3">{[...Array(3)].map((_, i) => <div key={i} className="h-14 bg-bg-surface rounded-xl animate-pulse" />)}</div>
+      ) : videos.length === 0 ? (
+        <div className="text-center py-24">
+          <FileText size={40} className="text-text-muted mx-auto mb-4" />
+          <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-2">No reports yet</h2>
+          <p className="text-text-muted text-sm mb-6">Run your first analysis to see results here.</p>
+          <button onClick={() => navigate('/individual/analysis')} className="px-5 py-2.5 bg-accent-trust text-bg-base text-sm font-semibold rounded-xl hover:opacity-90 transition-opacity">
+            Start analysis
+          </button>
+        </div>
+      ) : (
+        <div className="grid lg:grid-cols-3 gap-6">
+          {/* Report list */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-3">Past analyses</p>
+            {videos.map((v) => {
+              const active = v.id === selectedId;
+              return (
+                <button
+                  key={v.id}
+                  onClick={() => selectVideo(v.id)}
+                  className={`w-full text-left p-4 rounded-xl border transition-colors ${active ? 'border-accent-trust bg-accent-trust/5' : 'border-border-subtle bg-bg-surface hover:bg-bg-surface-alt hover:border-text-muted'}`}
+                >
+                  <div className="flex items-start gap-2">
+                    <FileText size={14} className={active ? 'text-accent-trust mt-0.5' : 'text-text-muted mt-0.5'} />
+                    <div>
+                      <p className="text-sm font-medium text-text-primary truncate max-w-[160px]">{v.originalFileName}</p>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <Clock size={11} className="text-text-muted" />
+                        <span className="text-xs text-text-muted">{new Date(v.uploadTime).toLocaleDateString()}</span>
+                      </div>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Report detail */}
+          <div className="lg:col-span-2">
+            {analysisLoading ? (
+              <div className="space-y-4">
+                <div className="h-48 bg-bg-surface rounded-2xl animate-pulse" />
+                <div className="h-24 bg-bg-surface rounded-xl animate-pulse" />
+              </div>
+            ) : analysis ? (
+              <motion.div key={analysis.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
+                <ReportDetail analysis={analysis} />
+              </motion.div>
+            ) : selectedId && !KNOWN_IDS.includes(selectedId) ? (
+              <div className="p-8 rounded-2xl bg-bg-surface border border-border-subtle text-center">
+                <p className="text-text-muted text-sm">No analysis data available for this file yet.</p>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

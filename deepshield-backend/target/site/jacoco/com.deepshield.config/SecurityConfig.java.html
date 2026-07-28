@@ -45,21 +45,24 @@ public class SecurityConfig {
     }
 
     @Bean
-    CorsConfigurationSource cors(@Value(&quot;${app.cors.allowed-origins}&quot;) String origins) {
+    CorsConfigurationSource corsConfigurationSource(@Value(&quot;${app.cors.allowed-origins}&quot;) String origins) {
 <span class="fc" id="L49">        var c = new CorsConfiguration();</span>
 <span class="fc" id="L50">        List&lt;String&gt; allowedList = Arrays.stream(origins.split(&quot;,&quot;))</span>
 <span class="fc" id="L51">                .map(String::trim)</span>
 <span class="pc bpc" id="L52" title="1 of 2 branches missed.">                .filter(s -&gt; !s.isEmpty())</span>
 <span class="fc" id="L53">                .toList();</span>
 <span class="fc" id="L54">        c.setAllowedOriginPatterns(allowedList);</span>
-<span class="fc" id="L55">        c.setAllowedMethods(List.of(&quot;GET&quot;, &quot;POST&quot;, &quot;PUT&quot;, &quot;DELETE&quot;, &quot;OPTIONS&quot;));</span>
-<span class="fc" id="L56">        c.setAllowedHeaders(List.of(&quot;*&quot;));</span>
-<span class="fc" id="L57">        c.setAllowCredentials(true);</span>
-<span class="fc" id="L58">        c.setExposedHeaders(List.of(&quot;Authorization&quot;));</span>
-<span class="fc" id="L59">        c.setMaxAge(3600L);</span>
-<span class="fc" id="L60">        var s = new UrlBasedCorsConfigurationSource();</span>
-<span class="fc" id="L61">        s.registerCorsConfiguration(&quot;/**&quot;, c);</span>
-<span class="fc" id="L62">        return s;</span>
+<span class="fc" id="L55">        c.addAllowedOriginPattern(&quot;http://localhost:*&quot;);</span>
+<span class="fc" id="L56">        c.addAllowedOriginPattern(&quot;http://127.0.0.1:*&quot;);</span>
+<span class="fc" id="L57">        c.addAllowedOriginPattern(&quot;https://localhost:*&quot;);</span>
+<span class="fc" id="L58">        c.setAllowedMethods(List.of(&quot;GET&quot;, &quot;POST&quot;, &quot;PUT&quot;, &quot;DELETE&quot;, &quot;OPTIONS&quot;));</span>
+<span class="fc" id="L59">        c.setAllowedHeaders(List.of(&quot;*&quot;));</span>
+<span class="fc" id="L60">        c.setAllowCredentials(true);</span>
+<span class="fc" id="L61">        c.setExposedHeaders(List.of(&quot;Authorization&quot;));</span>
+<span class="fc" id="L62">        c.setMaxAge(3600L);</span>
+<span class="fc" id="L63">        var s = new UrlBasedCorsConfigurationSource();</span>
+<span class="fc" id="L64">        s.registerCorsConfiguration(&quot;/**&quot;, c);</span>
+<span class="fc" id="L65">        return s;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

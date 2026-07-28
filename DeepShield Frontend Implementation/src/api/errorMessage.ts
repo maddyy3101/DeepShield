@@ -1,5 +1,42 @@
 import axios from 'axios';
 
+type ApiErrorBody = { message?: unknown };
+
+function friendlyApiMessage(message: string): string {
+  const normalized = message.trim().toLowerCase();
+  if (normalized === 'invalid credentials') {
+    return 'Email or password is incorrect.';
+  }
+  if (normalized.includes('email is already registered')) {
+    return 'An account with this email already exists. Please sign in instead.';
+  }
+  if (normalized.includes('password: size must be between 8 and 128')) {
+    return 'Password must be between 8 and 128 characters.';
+  }
+  if (normalized.includes('password: must not be blank')) {
+    return 'Please enter your password.';
+  }
+  if (normalized.includes('email: must be a well-formed email address')) {
+    return 'Please enter a valid email address.';
+  }
+  if (normalized.includes('email: must not be blank')) {
+    return 'Please enter your email address.';
+  }
+  if (normalized.includes('name: must not be blank')) {
+    return 'Please enter your full name.';
+  }
+  if (normalized.includes('current password is incorrect')) {
+    return 'Your current password is incorrect.';
+  }
+  if (normalized.includes('invalid or expired reset token')) {
+    return 'This password reset link is invalid or has expired.';
+  }
+  if (normalized.includes('invalid refresh token')) {
+    return 'Your session has expired. Please sign in again.';
+  }
+  return message;
+}
+
 export function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     if (!error.response) {
@@ -7,8 +44,12 @@ export function getErrorMessage(error: unknown): string {
     }
 
     const status = error.response.status;
+    const data = error.response.data as ApiErrorBody | undefined;
+    if (typeof data?.message === 'string' && data.message.trim()) {
+      return friendlyApiMessage(data.message);
+    }
     if (status === 401) {
-      return 'Your session expired. Please log in again.';
+      return 'Email or password is incorrect.';
     }
     if (status === 403) {
       return "You don't have permission to do this.";

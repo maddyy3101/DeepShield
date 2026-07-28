@@ -7,13 +7,14 @@ const navLinks = [
   { to: '/technology', label: 'Technology' },
   { to: '/documentation', label: 'Documentation' },
   { to: '/faq', label: 'FAQ' },
+  { to: '/admin/login', label: 'Admin' },
 ];
 
 export default function PublicNav() {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
-  const { isAuthenticated, user } = useAuthStore();
+  const { isAuthenticated, user, userType } = useAuthStore();
 
   useEffect(() => {
     const handler = () => setScrolled(window.scrollY > 40);
@@ -21,7 +22,9 @@ export default function PublicNav() {
     return () => window.removeEventListener('scroll', handler);
   }, []);
 
-  const dashboardHref = user?.role === 'ADMIN' ? '/admin/dashboard' : '/app/dashboard';
+  const dashboardHref = userType === 'admin' || user?.role === 'ADMIN'
+    ? '/admin/dashboard'
+    : userType === 'individual' ? '/individual/home' : '/app/dashboard';
 
   return (
     <header
@@ -61,7 +64,7 @@ export default function PublicNav() {
             </Link>
           ) : (
             <Link
-              to="/login"
+              to="/get-started"
               className="px-4 py-2 bg-accent-alert text-white text-sm font-semibold rounded-lg hover:bg-red-600 transition-colors"
             >
               Log in
@@ -84,7 +87,7 @@ export default function PublicNav() {
           {navLinks.map((l) => (
             <Link key={l.to} to={l.to} className="text-sm text-text-muted" onClick={() => setMenuOpen(false)}>{l.label}</Link>
           ))}
-          <Link to="/login" className="text-sm font-semibold text-accent-alert" onClick={() => setMenuOpen(false)}>Log in →</Link>
+          <Link to="/get-started" className="text-sm font-semibold text-accent-alert" onClick={() => setMenuOpen(false)}>Log in →</Link>
         </div>
       )}
     </header>

@@ -4,14 +4,16 @@ import { useAuthStore } from '../store/authStore';
 interface Props {
   children: React.ReactNode;
   requireAdmin?: boolean;
+  requireIndividual?: boolean;
   disallowInvestigator?: boolean;
 }
 
-export default function RouteGuard({ children, requireAdmin = false, disallowInvestigator = false }: Props) {
-  const { isAuthenticated, user } = useAuthStore();
+export default function RouteGuard({ children, requireAdmin = false, requireIndividual = false, disallowInvestigator = false }: Props) {
+  const { isAuthenticated, user, userType } = useAuthStore();
 
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (requireAdmin && user?.role !== 'ADMIN') return <Navigate to="/app/dashboard" replace />;
+  if (requireIndividual && userType !== 'individual') return <Navigate to="/app/dashboard" replace />;
   if (disallowInvestigator && user?.role === 'INVESTIGATOR') {
     return (
       <Navigate

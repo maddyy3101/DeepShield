@@ -38,7 +38,7 @@ public class PdfReportService {
 <span class="nc" id="L38">                t.addCell(x.type());</span>
 <span class="nc" id="L39">                t.addCell(Boolean.toString(x.detected()));</span>
 <span class="nc bnc" id="L40" title="All 2 branches missed.">                t.addCell(x.remarks() == null ? &quot;&quot; : x.remarks());</span>
-<span class="nc" id="L41">            }</span>
+            }
 <span class="nc" id="L42">            d.add(t);</span>
 <span class="nc" id="L43">            d.add(new Paragraph(&quot;\nDigital Signature: __________________________&quot;));</span>
 <span class="nc" id="L44">            d.close();</span>

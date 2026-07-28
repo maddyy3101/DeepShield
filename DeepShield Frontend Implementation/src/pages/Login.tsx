@@ -14,7 +14,7 @@ export default function Login() {
   const { setAuth } = useAuthStore();
 
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
-  const [regForm, setRegForm] = useState({ name: '', email: '', password: '', designation: '', organization: '', role: 'ANALYST' as 'ADMIN' | 'INVESTIGATOR' | 'ANALYST' });
+  const [regForm, setRegForm] = useState({ name: '', email: '', password: '', designation: '', organization: '', role: 'INVESTIGATOR' as 'INVESTIGATOR' });
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -22,7 +22,7 @@ export default function Login() {
     setLoading(true);
     try {
       const { token, user } = await authApi.login(loginForm);
-      setAuth(user, token);
+      setAuth(user, token, user.role === 'ADMIN' ? 'admin' : 'organization');
       navigate(user.role === 'ADMIN' ? '/admin/dashboard' : '/app/dashboard');
     } catch (err) {
       setError(getErrorMessage(err));
@@ -34,10 +34,14 @@ export default function Login() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    if (regForm.password.length < 8 || regForm.password.length > 128) {
+      setError('Password must be between 8 and 128 characters.');
+      return;
+    }
     setLoading(true);
     try {
       const { token, user } = await authApi.register(regForm);
-      setAuth(user, token);
+      setAuth(user, token, 'organization');
       navigate('/app/dashboard');
     } catch (err) {
       setError(getErrorMessage(err));
@@ -68,7 +72,7 @@ export default function Login() {
         </div>
 
         <div className="bg-bg-surface border border-border-subtle rounded-2xl p-8">
-          {error && <div className="mb-5 p-3 rounded-lg bg-red-950/40 border border-accent-alert/30 text-sm text-accent-alert">{error}</div>}
+          {error && <div role="alert" className="mb-5 p-3 rounded-lg bg-red-950/40 border border-accent-alert/30 text-sm text-accent-alert">{error}</div>}
 
           {tab === 'login' ? (
             <form onSubmit={handleLogin} className="space-y-5">
@@ -85,7 +89,7 @@ export default function Login() {
                 <label className="block text-xs font-medium text-text-muted mb-1.5">Password</label>
                 <div className="relative">
                   <input
-                    type={showPw ? 'text' : 'password'} required value={loginForm.password}
+                    type={showPw ? 'text' : 'password'} required minLength={8} maxLength={128} value={loginForm.password}
                     onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
                     placeholder="••••••••"
                     className="w-full bg-bg-surface-alt border border-border-subtle rounded-lg px-4 py-2.5 pr-10 text-sm text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-alert transition-colors"
@@ -105,7 +109,7 @@ export default function Login() {
                 {loading ? 'Signing in…' : 'Sign in'}
               </button>
               <p className="text-xs text-text-muted text-center">
-                Mock: use any email. Admin: <code className="bg-bg-surface-alt px-1 rounded">marcus@deepshield.io</code>
+                Administrators should use the dedicated <Link to="/admin/login" className="text-accent-warn hover:underline">admin login</Link>.
               </p>
             </form>
           ) : (
@@ -131,7 +135,7 @@ export default function Login() {
                 <label className="block text-xs font-medium text-text-muted mb-1.5">Password</label>
                 <div className="relative">
                   <input
-                    type={showPw ? 'text' : 'password'} required value={regForm.password}
+                    type={showPw ? 'text' : 'password'} required minLength={8} maxLength={128} value={regForm.password}
                     onChange={(e) => setRegForm({ ...regForm, password: e.target.value })}
                     placeholder="••••••••"
                     className="w-full bg-bg-surface-alt border border-border-subtle rounded-lg px-4 py-2.5 pr-10 text-sm text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-alert transition-colors"
@@ -140,15 +144,15 @@ export default function Login() {
                     {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
                 </div>
+                <p className="mt-1.5 text-xs text-text-muted">Use 8–128 characters.</p>
               </div>
               <div>
                 <label className="block text-xs font-medium text-text-muted mb-1.5">Role</label>
                 <select
                   value={regForm.role}
-                  onChange={(e) => setRegForm({ ...regForm, role: e.target.value as 'ADMIN' | 'INVESTIGATOR' | 'ANALYST' })}
+                  onChange={() => undefined}
                   className="w-full bg-bg-surface-alt border border-border-subtle rounded-lg px-4 py-2.5 text-sm text-text-primary focus:outline-none focus:border-accent-alert transition-colors"
                 >
-                  <option value="ANALYST">Analyst</option>
                   <option value="INVESTIGATOR">Investigator</option>
                 </select>
               </div>

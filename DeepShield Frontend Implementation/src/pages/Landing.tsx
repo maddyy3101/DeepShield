@@ -54,7 +54,7 @@ export default function Landing() {
             </p>
             <div className="flex flex-wrap gap-4">
               <Link
-                to="/login"
+                to="/get-started"
                 className="inline-flex items-center gap-2 px-6 py-3 bg-accent-alert text-white font-semibold rounded-xl hover:bg-red-600 transition-colors"
               >
                 Get started <ChevronRight size={16} />
@@ -185,7 +185,7 @@ export default function Landing() {
             Join investigators, analysts, and legal teams who rely on DeepShield for evidence that holds up.
           </p>
           <Link
-            to="/login"
+            to="/get-started"
             className="inline-flex items-center gap-2 px-8 py-3.5 bg-accent-alert text-white font-semibold rounded-xl hover:bg-red-600 transition-colors text-base"
           >
             Get started — Log in or register <ChevronRight size={16} />

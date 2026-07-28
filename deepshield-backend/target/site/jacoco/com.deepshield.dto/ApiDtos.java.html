@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApiDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">DeepShield Backend</a> &gt; <a href="index.source.html" class="el_package">com.deepshield.dto</a> &gt; <span class="el_source">ApiDtos.java</span></div><h1>ApiDtos.java</h1><pre class="source lang-java linenums">package com.deepshield.dto;
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ApiDtos.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">DeepShield Backend</a> &gt; <a href="index.source.html" class="el_package">com.deepshield.dto</a> &gt; <span class="el_source">ApiDtos.java</span></div><h1>ApiDtos.java</h1><pre class="source lang-java linenums"><span class="pc" id="L1">package com.deepshield.dto;</span>
 
 import jakarta.validation.constraints.*;
 import java.time.*;
@@ -8,61 +8,61 @@ public final class ApiDtos {
     private ApiDtos() {
     }
 
-<span class="fc" id="L11">    public record RegisterRequest(@NotBlank String name, @Email @NotBlank String email,</span>
+    public record RegisterRequest(@NotBlank String name, @Email @NotBlank String email,
             @NotBlank @Size(min = 8, max = 128) String password, String designation, String organization, String role) {
     }
 
-<span class="fc" id="L15">    public record LoginRequest(@Email @NotBlank String email, @NotBlank String password) {</span>
+    public record LoginRequest(@Email @NotBlank String email, @NotBlank String password) {
     }
 
-<span class="nc" id="L18">    public record RefreshRequest(@NotBlank String refreshToken) {</span>
+    public record RefreshRequest(@NotBlank String refreshToken) {
     }
 
-<span class="nc" id="L21">    public record ForgotPasswordRequest(@Email @NotBlank String email) {</span>
+    public record ForgotPasswordRequest(@Email @NotBlank String email) {
     }
 
-<span class="nc" id="L24">    public record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 8, max = 128) String newPassword) {</span>
+    public record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 8, max = 128) String newPassword) {
     }
 
-<span class="nc" id="L27">    public record UpdateProfileRequest(String name, String designation, String organization) {</span>
+    public record UpdateProfileRequest(String name, String designation, String organization) {
     }
 
-<span class="nc" id="L30">    public record ChangePasswordRequest(@NotBlank String currentPassword,</span>
+    public record ChangePasswordRequest(@NotBlank String currentPassword,
             @NotBlank @Size(min = 8, max = 128) String newPassword) {
     }
 
-<span class="fc" id="L34">    public record TokenResponse(String accessToken, String refreshToken, String tokenType, Instant expiresAt) {</span>
+    public record TokenResponse(String accessToken, String refreshToken, String tokenType, Instant expiresAt) {
     }
 
     /** Wraps token + user so the frontend receives both in one response. */
-<span class="fc" id="L38">    public record AuthResponse(TokenResponse token, UserResponse user) {</span>
+    public record AuthResponse(TokenResponse token, UserResponse user) {
     }
 
-<span class="fc" id="L41">    public record UserResponse(UUID id, String name, String email, String designation, String organization, String role,</span>
+    public record UserResponse(UUID id, String name, String email, String designation, String organization, String role,
             String status, Instant createdAt) {
     }
 
-<span class="fc" id="L45">    public record VideoResponse(UUID id, String videoName, String originalFileName, long fileSize, String fileHash,</span>
+    public record VideoResponse(UUID id, String videoName, String originalFileName, long fileSize, String fileHash,
             String status, String analysisStatus, Instant uploadTime) {
     }
 
-<span class="fc" id="L49">    public record ArtifactResponse(String type, boolean detected, Double confidence, String remarks) {</span>
+    public record ArtifactResponse(String type, boolean detected, Double confidence, String remarks) {
     }
 
-<span class="nc" id="L52">    public record HeatmapResponse(int frameNumber, String imagePath, String description) {</span>
+    public record HeatmapResponse(int frameNumber, String imagePath, String description) {
     }
 
-<span class="fc" id="L55">    public record AnalysisResponse(UUID id, UUID videoId, String prediction, double confidence, Long processingTime,</span>
+    public record AnalysisResponse(UUID id, UUID videoId, String prediction, double confidence, Long processingTime,
             String modelVersion, Instant createdAt, List&lt;ArtifactResponse&gt; artifacts, List&lt;HeatmapResponse&gt; heatmaps) {
     }
 
     /** Frontend expects { id, timestamp, userId, userName, action, ip, userAgent }. */
-<span class="nc" id="L60">    public record AuditLogResponse(UUID id, Instant timestamp, UUID userId, String userName, String action,</span>
+    public record AuditLogResponse(UUID id, Instant timestamp, UUID userId, String userName, String action,
             String ip, String userAgent) {
     }
 
     /** Frontend expects monthlyStatistics as Record&lt;string, number&gt;. */
-<span class="fc" id="L65">    public record DashboardResponse(long totalVideos, long realVideos, long fakeVideos, long pendingAnalysis,</span>
+    public record DashboardResponse(long totalVideos, long realVideos, long fakeVideos, long pendingAnalysis,
             double averageConfidence, List&lt;VideoResponse&gt; recentUploads, Map&lt;String, Long&gt; artifactFrequency,
             Map&lt;String, Long&gt; monthlyStatistics) {
     }

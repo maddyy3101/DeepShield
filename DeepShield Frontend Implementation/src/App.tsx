@@ -6,6 +6,7 @@ import PublicNav from './components/PublicNav';
 import Footer from './components/Footer';
 import AppNav from './components/AppNav';
 import AdminNav from './components/AdminNav';
+import IndividualNav from './components/IndividualNav';
 import RouteGuard from './components/RouteGuard';
 
 import Landing from './pages/Landing';
@@ -14,6 +15,9 @@ import Documentation from './pages/Documentation';
 import FAQ from './pages/FAQ';
 import Login from './pages/Login';
 import ForgotPassword from './pages/ForgotPassword';
+import GetStarted from './pages/GetStarted';
+import LoginIndividual from './pages/LoginIndividual';
+import AdminLogin from './pages/AdminLogin';
 
 import UserDashboard from './pages/app/UserDashboard';
 import NewAnalysis from './pages/app/NewAnalysis';
@@ -26,6 +30,9 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminUsers from './pages/admin/AdminUsers';
 import AdminCases from './pages/admin/AdminCases';
 import AdminAuditLog from './pages/admin/AdminAuditLog';
+import IndividualHome from './pages/individual/IndividualHome';
+import IndividualAnalysis from './pages/individual/IndividualAnalysis';
+import IndividualReports from './pages/individual/IndividualReports';
 
 function PublicLayout() {
   return (
@@ -65,6 +72,19 @@ function AdminLayout() {
   );
 }
 
+function IndividualLayout() {
+  return (
+    <RouteGuard requireIndividual>
+      <div className="min-h-screen bg-bg-base">
+        <IndividualNav />
+        <main>
+          <Outlet />
+        </main>
+      </div>
+    </RouteGuard>
+  );
+}
+
 export default function App() {
   const { hydrate } = useAuthStore();
 
@@ -82,8 +102,11 @@ export default function App() {
           <Route path="/documentation" element={<Documentation />} />
           <Route path="/faq" element={<FAQ />} />
         </Route>
+        <Route path="/get-started" element={<GetStarted />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/login-individual" element={<LoginIndividual />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
 
         {/* User area */}
         <Route element={<AppLayout />}>
@@ -93,6 +116,14 @@ export default function App() {
           <Route path="/app/cases/:id" element={<AnalysisReport />} />
           <Route path="/app/cases/:id/frames" element={<FrameAnalysis />} />
           <Route path="/app/profile" element={<Profile />} />
+        </Route>
+
+        {/* Individual area */}
+        <Route element={<IndividualLayout />}>
+          <Route path="/individual/home" element={<IndividualHome />} />
+          <Route path="/individual/analysis" element={<IndividualAnalysis />} />
+          <Route path="/individual/reports" element={<IndividualReports />} />
+          <Route path="/individual/reports/:id" element={<IndividualReports />} />
         </Route>
 
         {/* Admin area */}

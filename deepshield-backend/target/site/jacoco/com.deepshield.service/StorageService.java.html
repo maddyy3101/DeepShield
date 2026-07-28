@@ -13,8 +13,8 @@ import java.util.*;
 public class StorageService {
     private final Path videos, reports, heatmaps;
 
-    public StorageService(@Value(&quot;${app.storage.video-dir}&quot;) String v, @Value(&quot;${app.storage.report-dir}&quot;) String r,
-<span class="fc" id="L17">            @Value(&quot;${app.storage.heatmap-dir}&quot;) String h) {</span>
+<span class="fc" id="L16">    public StorageService(@Value(&quot;${app.storage.video-dir}&quot;) String v, @Value(&quot;${app.storage.report-dir}&quot;) String r,</span>
+            @Value(&quot;${app.storage.heatmap-dir}&quot;) String h) {
 <span class="fc" id="L18">        videos = Paths.get(v).toAbsolutePath().normalize();</span>
 <span class="fc" id="L19">        reports = Paths.get(r).toAbsolutePath().normalize();</span>
 <span class="fc" id="L20">        heatmaps = Paths.get(h).toAbsolutePath().normalize();</span>
@@ -22,9 +22,9 @@ public class StorageService {
 <span class="fc" id="L22">            Files.createDirectories(videos);</span>
 <span class="fc" id="L23">            Files.createDirectories(reports);</span>
 <span class="fc" id="L24">            Files.createDirectories(heatmaps);</span>
-<span class="nc" id="L25">        } catch (IOException e) {</span>
+<span class="pc" id="L25">        } catch (IOException e) {</span>
 <span class="nc" id="L26">            throw new StorageException(&quot;Cannot initialize storage&quot;, e);</span>
-<span class="fc" id="L27">        }</span>
+        }
 <span class="fc" id="L28">    }</span>
 
     public String storeVideo(MultipartFile f, String hash) {
@@ -59,7 +59,7 @@ public class StorageService {
 <span class="nc" id="L59">            Files.deleteIfExists(Paths.get(path));</span>
 <span class="nc" id="L60">        } catch (IOException e) {</span>
 <span class="nc" id="L61">            throw new StorageException(&quot;Could not delete file&quot;, e);</span>
-<span class="nc" id="L62">        }</span>
+        }
 <span class="nc" id="L63">    }</span>
 
     private String extension(String n) {
