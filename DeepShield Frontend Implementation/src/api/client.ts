@@ -103,9 +103,13 @@ export const videosApi = {
     });
     return data;
   },
-  async analyze(videoId: string): Promise<AnalysisResponse> {
-    const { data } = await axiosInstance.post(`/api/videos/${videoId}/analyze`);
+  async analyze(videoId: string, requestId: string): Promise<AnalysisResponse> {
+    const { data } = await axiosInstance.post(`/api/videos/${videoId}/analyze`, undefined, { headers: { 'X-Inference-Request-Id': requestId } });
     return data;
+  },
+  async getInferenceProgress(requestId: string): Promise<{ percent: number; stage: string }> {
+    const base = import.meta.env.VITE_INFERENCE_URL ?? 'http://localhost:8000';
+    return (await axios.get(`${base}/api/progress/${requestId}`)).data;
   },
   async getAnalysis(videoId: string): Promise<AnalysisResponse | null> {
     const { data } = await axiosInstance.get(`/api/videos/${videoId}/analysis`);

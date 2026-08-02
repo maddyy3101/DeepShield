@@ -42,9 +42,10 @@ public class VideoController {
     }
 
     @PostMapping("/{id}/analyze")
-    @PreAuthorize("hasAnyRole('ADMIN','ANALYST')")
-    public AnalysisResponse analyze(@PathVariable UUID id, @AuthenticationPrincipal User user, HttpServletRequest request) {
-        return analysis.analyze(id, user, request.getRemoteAddr(), request.getHeader("User-Agent"));
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','ANALYST')")
+    public AnalysisResponse analyze(@PathVariable UUID id, @AuthenticationPrincipal User user, HttpServletRequest request,
+            @RequestHeader(value = "X-Inference-Request-Id", required = false) String requestId) {
+        return analysis.analyze(id, user, request.getRemoteAddr(), request.getHeader("User-Agent"), requestId == null ? UUID.randomUUID().toString() : requestId);
     }
 
     /** Frontend calls GET /api/videos/{videoId}/analysis to fetch the analysis for a video. */

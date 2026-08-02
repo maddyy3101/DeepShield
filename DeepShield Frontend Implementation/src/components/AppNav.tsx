@@ -28,9 +28,7 @@ export default function AppNav() {
             <span className="font-['Space_Grotesk'] font-bold text-base text-text-primary">DeepShield</span>
           </Link>
           <nav className="hidden md:flex items-center gap-1">
-            {navItems
-              .filter(({ to }) => !(to === '/app/new-analysis' && user?.role === 'INVESTIGATOR'))
-              .map(({ to, icon: Icon, label }) => {
+            {navItems.map(({ to, icon: Icon, label }) => {
                 const active = location.pathname === to || location.pathname.startsWith(to + '/');
                 return (
                   <Link

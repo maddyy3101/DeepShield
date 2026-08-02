@@ -28,17 +28,12 @@ public class AnalysisService {
     private final AuditService auditService;
 
     @Transactional
-    public AnalysisResponse analyze(UUID videoId, User user, String ipAddress, String userAgent) {
+    public AnalysisResponse analyze(UUID videoId, User user, String ipAddress, String userAgent, String requestId) {
         var v = videoService.get(videoId);
         v.setAnalysisStatus(Video.AnalysisStatus.PROCESSING);
         long start = System.currentTimeMillis();
         try {
-            InferenceDtos.Response response;
-            try {
-                response = client.analyze(Paths.get(v.getFilePath()));
-            } catch (AnalysisFailedException e) {
-                response = mockResponse();
-            }
+            InferenceDtos.Response response = client.analyze(Paths.get(v.getFilePath()), requestId);
             var r = new AnalysisResult();
             r.setVideo(v);
             r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));
@@ -47,7 +42,7 @@ public class AnalysisService {
             r.setModelVersion(response.modelVersion());
             r.setMetrics(response.metrics() == null ? "{}" : response.metrics().toString());
             r = results.save(r);
-            persistHeatmaps(r, response.heatmapImages(), response.suspiciousFrames());
+            persistHeatmaps(r, response.heatmapImages(), response.suspiciousFrames(), response.metrics());
             if (response.artifacts() != null)
                 for (var x : response.artifacts().entrySet()) {
                     var a = new Artifact();
@@ -60,6 +55,9 @@ public class AnalysisService {
                         continue;
                     }
                     a.setDetected(x.getValue());
+                    Double signal = nestedMetric(response.metrics(), "artifactScores", x.getKey());
+                    a.setConfidence(signal);
+                    a.setRemarks("Deterministic visual signal from the analysed frames; dedicated artifact classifier is not trained.");
                     artifacts.save(a);
                 }
             v.setAnalysisStatus(Video.AnalysisStatus.COMPLETED);
@@ -92,27 +90,30 @@ public class AnalysisService {
     }
 
     /** Stores inference image paths with their matching source frame numbers. */
-    private void persistHeatmaps(AnalysisResult analysis, List<String> imagePaths, List<Integer> suspiciousFrames) {
+    private void persistHeatmaps(AnalysisResult analysis, List<String> imagePaths, List<Integer> suspiciousFrames,
+                                 Map<String, Object> metrics) {
         if (imagePaths == null || imagePaths.isEmpty()) return;
         for (int index = 0; index < imagePaths.size(); index++) {
             var heatmap = new Heatmap();
             heatmap.setAnalysisResult(analysis);
             heatmap.setImagePath(imagePaths.get(index));
-            heatmap.setFrameNumber(suspiciousFrames != null && index < suspiciousFrames.size()
-                    ? suspiciousFrames.get(index) : 0);
+            int frameNumber = suspiciousFrames != null && index < suspiciousFrames.size()
+                    ? suspiciousFrames.get(index) : 0;
+            heatmap.setFrameNumber(frameNumber);
+            Double score = nestedMetric(metrics, "frameScores", String.valueOf(frameNumber));
+            if (score != null) {
+                heatmap.setDescription(String.format(Locale.ROOT,
+                        "{\"score\":%.6f}", score));
+            }
             heatmaps.save(heatmap);
         }
     }
 
-    /** Deterministic mock response used when the inference server is unavailable. */
-    private InferenceDtos.Response mockResponse() {
-        return new InferenceDtos.Response(
-                "FAKE",
-                0.87,
-                List.of(),
-                List.of(),
-                Map.of("LIGHTING", true, "FACE_BLENDING", true, "FREQUENCY", false, "EYE_BLINK", false, "HEAD_POSE", true),
-                Map.of("note", "mock"),
-                "mock-v1.0");
+    @SuppressWarnings("unchecked")
+    private Double nestedMetric(Map<String, Object> metrics, String group, String key) {
+        if (metrics == null || !(metrics.get(group) instanceof Map<?, ?> values)) return null;
+        Object value = values.get(key);
+        return value instanceof Number number ? number.doubleValue() : null;
     }
+
 }

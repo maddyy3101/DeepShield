@@ -177,14 +177,12 @@ frontend_pid=0
 backend_pid=0
 inference_pid=0
 
-backend_runner="SERVER_PORT=$backend_port $backend_runner"
-
-if command -v npm >/dev/null 2>&1; then
-  frontend_runner="VITE_PORT=$frontend_port $frontend_runner"
-fi
-
 echo "Starting backend on port ${backend_port}"
-bash -lc "cd \"$BACKEND_DIR\" && $backend_runner" >"$BACKEND_LOG" 2>&1 &
+# Export inside the child shell. Prefixing a command held in a variable does
+# not create a shell assignment after expansion, so the previous version
+# silently ignored SERVER_PORT and caused the health check to probe the wrong
+# backend port.
+bash -lc "cd \"$BACKEND_DIR\" && export SERVER_PORT=\"$backend_port\" && $backend_runner" >"$BACKEND_LOG" 2>&1 &
 backend_pid=$!
 
 echo "Starting inference service on port ${inference_port}"
@@ -192,7 +190,7 @@ bash -lc "cd \"$INFERENCE_DIR\" && exec $inference_runner app.main:app --host 0.
 inference_pid=$!
 
 echo "Starting frontend on port ${frontend_port}"
-bash -lc "cd \"$FRONTEND_DIR\" && $frontend_runner" >"$FRONTEND_LOG" 2>&1 &
+bash -lc "cd \"$FRONTEND_DIR\" && export VITE_PORT=\"$frontend_port\" && $frontend_runner" >"$FRONTEND_LOG" 2>&1 &
 frontend_pid=$!
 
 if ! wait_for_http "Backend" "http://localhost:${backend_port}/actuator/health" 90; then

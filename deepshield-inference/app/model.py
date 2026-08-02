@@ -24,6 +24,8 @@ class SpatialEncoder(nn.Module):
             "tf_efficientnet_b7_ns", pretrained=False, num_classes=0
         )
         self.source = "dfdc-effnet-b7"
+        self.dfdc_head = nn.Linear(self.backbone.num_features, 1)
+        self.has_dfdc_head = False
         self._load_weights(checkpoint_path)
         channels = self.backbone.num_features
         self.reduce = nn.Linear(channels, 512)
@@ -37,12 +39,18 @@ class SpatialEncoder(nn.Module):
             encoder_weights = {}
             for key, value in state_dict.items():
                 stripped = key.removeprefix("module.")
-                if stripped.startswith("encoder."):
+                if stripped.startswith("encoder.") and not stripped.startswith("encoder.classifier."):
                     encoder_weights[stripped.removeprefix("encoder.")] = value
             missing, unexpected = self.backbone.load_state_dict(encoder_weights, strict=False)
             LOGGER.info("Loaded DFDC B7 checkpoint; missing=%s unexpected=%s", missing, unexpected)
             if len(missing) > 4 or unexpected:
                 LOGGER.warning("Unexpectedly incomplete DFDC checkpoint loading; inspect keys above")
+            fc_weights = {key.removeprefix("module.fc."): value for key, value in state_dict.items()
+                          if key.removeprefix("module.") in {"fc.weight", "fc.bias"}}
+            missing_fc, unexpected_fc = self.dfdc_head.load_state_dict(fc_weights, strict=False)
+            self.has_dfdc_head = not missing_fc and not unexpected_fc
+            if not self.has_dfdc_head:
+                LOGGER.warning("DFDC classifier head was not loaded; using untrained binary head")
             return
 
         # This downloads timm's ImageNet/noisy-student checkpoint if network is available.
@@ -60,6 +68,9 @@ class SpatialEncoder(nn.Module):
         attended, _ = self.attention(tokens, tokens, tokens, need_weights=False)
         embedding = self.norm(tokens + attended).mean(dim=1)
         return embedding, feature_maps
+
+    def pretrained_fake_logits(self, feature_maps: Tensor) -> Tensor:
+        return self.dfdc_head(feature_maps.mean(dim=(2, 3))).squeeze(1)
 
 
 class FrequencyEncoder(nn.Module):
@@ -121,9 +132,15 @@ class DeepShieldModel(nn.Module):
         spatial, feature_maps = self.spatial(frames)
         frequencies = self.frequency(self.dct_energies(frames))
         sequence = self.fusion(torch.cat((spatial, frequencies), dim=1)).unsqueeze(0)
-        binary, attribution = self.temporal(sequence)
-        # Activation magnitude is only a selection heuristic, not a per-frame probability.
-        scores = spatial.norm(dim=1)
+        untrained_binary, attribution = self.temporal(sequence)
+        if self.spatial.has_dfdc_head:
+            frame_logits = self.spatial.pretrained_fake_logits(feature_maps)
+            fake_logit = frame_logits.mean().view(1)
+            binary = torch.stack((torch.zeros_like(fake_logit), fake_logit), dim=1)
+            scores = frame_logits.sigmoid()
+        else:
+            binary = untrained_binary
+            scores = spatial.norm(dim=1)
         return binary, attribution, feature_maps, scores
 
     def forward(self, frames: Tensor) -> tuple[Tensor, Tensor, Tensor]:

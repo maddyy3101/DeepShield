@@ -65,7 +65,7 @@ export default function UserDashboard() {
             ))}
           </div>
 
-          {user?.role !== 'INVESTIGATOR' && (
+          {(
             <div className="mb-10">
               <div className="p-8 rounded-2xl bg-bg-surface border border-border-subtle border-dashed flex flex-col sm:flex-row items-center gap-6 justify-between">
                 <div>

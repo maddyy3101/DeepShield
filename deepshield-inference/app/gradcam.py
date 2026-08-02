@@ -42,6 +42,10 @@ class GradCAM:
             composited = Image.composite(red, face, heat)
             overlay = Image.blend(composited, face, 0.45)
             name = f"frame_{frame_numbers[index]:04d}.png"
+            # Keep the exact face crop used by the model beside its Grad-CAM
+            # output.  The UI uses this for a genuine original/heatmap split,
+            # rather than applying a visual effect to a placeholder image.
+            face.save(output_dir / f"frame_{frame_numbers[index]:04d}_original.png", "PNG")
             overlay.save(output_dir / name, "PNG")
             paths.append(name)
         return paths

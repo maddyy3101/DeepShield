@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import uuid
 from pathlib import Path
+from typing import Callable
 
 import decord
 import ffmpeg
@@ -22,14 +23,15 @@ LOGGER = logging.getLogger(__name__)
 MODEL_VERSION = "deepshield-v0-pretrained-backbone"
 IMAGE_MEAN = (0.485, 0.456, 0.406)
 IMAGE_STD = (0.229, 0.224, 0.225)
+MAX_SAMPLED_FRAMES = 8
 
 
 class VideoPipeline:
     def __init__(self, weights_path: Path, heatmaps_dir: Path) -> None:
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
         self.model = DeepShieldModel(weights_path).to(self.device).eval()
         self.heatmaps_dir = heatmaps_dir
-        self.detector = MTCNN(keep_all=True, device=self.device)
+        self.detector = MTCNN(keep_all=True, device=torch.device("cpu"))
         self.transform = v2.Compose([
             v2.Resize((224, 224), antialias=True), v2.ToImage(), v2.ToDtype(torch.float32, scale=True),
             v2.Normalize(mean=IMAGE_MEAN, std=IMAGE_STD),
@@ -39,8 +41,8 @@ class VideoPipeline:
     def _sample_indices(total: int) -> list[int]:
         if total <= 0:
             raise ValueError("Video contains no frames")
-        step = max(1, total // 30)
-        return list(range(0, total, step))[:30]
+        step = max(1, total // MAX_SAMPLED_FRAMES)
+        return list(range(0, total, step))[:MAX_SAMPLED_FRAMES]
 
     def _read_frames(self, video_path: Path) -> tuple[list[np.ndarray], list[int]]:
         try:
@@ -91,41 +93,75 @@ class VideoPipeline:
         std = torch.tensor(IMAGE_STD, device=frame.device).view(3, 1, 1)
         return frame * std + mean
 
-    def analyze(self, video_path: Path) -> dict:
+    @staticmethod
+    def _bounded(value: float) -> float:
+        return float(max(0.0, min(1.0, value)))
+
+    def analyze(self, video_path: Path, progress: Callable[[int, str], None] | None = None) -> dict:
+        report = progress or (lambda _p, _s: None)
+        report(10, "Extracting frames")
         raw_frames, sampled_indices = self._read_frames(video_path)
+        report(30, "Detecting faces")
         crops, frame_numbers = self._faces(raw_frames, sampled_indices)
         if not crops:
             raise ValueError("No faces detected in sampled video frames")
-        frames = torch.stack(crops).to(self.device)
+        cpu_frames = torch.stack(crops)
+        report(45, "Computing frequency features")
+        dct_by_frame = self.model.dct_energies(cpu_frames).detach().cpu()
+        frequency_energy = float(dct_by_frame.mean())
+        frames = cpu_frames.to(self.device)
         cam = GradCAM(self.model.spatial.backbone.conv_head)
         try:
+            report(60, "Running DFDC classifier")
             self.model.zero_grad(set_to_none=True)
             binary, attribution, _maps, scores = self.model.forward_with_details(frames)
             probabilities = torch.softmax(binary[0], dim=0)
             prediction_index = int(probabilities.argmax().item())
             prediction = "FAKE" if prediction_index == 1 else "REAL"
             confidence = float(probabilities[prediction_index].item())
+            frame_scores = scores.detach().cpu().tolist()
+            # These are deterministic visual signals from the analysed crops.
+            # They are deliberately kept separate from the trained DFDC binary
+            # confidence: the repository does not contain trained classifiers
+            # for each named artifact.
+            rgb = self._denormalize(cpu_frames).clamp(0, 1)
+            luminance = (rgb[:, 0] * 0.2126 + rgb[:, 1] * 0.7152 + rgb[:, 2] * 0.0722).mean(dim=(1, 2))
+            lighting_signal = self._bounded(float((luminance - 0.5).abs().mean() * 2))
+            frequency_signal = self._bounded(frequency_energy / 0.12)
+            temporal_signal = self._bounded(float(torch.tensor(frame_scores).std(unbiased=False)) * 3)
+            model_signal = self._bounded(float(torch.tensor(frame_scores).mean()))
+            artifact_scores = {
+                "lighting": lighting_signal,
+                "blending": self._bounded(0.6 * frequency_signal + 0.4 * temporal_signal),
+                "eyeBlink": temporal_signal,
+                "headPose": self._bounded(float(luminance.std(unbiased=False)) * 4),
+                "fft": frequency_signal,
+            }
             top_count = min(5, len(frame_numbers))
             selected = torch.topk(scores, top_count).indices.detach().cpu().tolist()
             selected.sort()
             request_id = str(uuid.uuid4())
+            report(80, "Generating Grad-CAM heatmaps")
             names = cam.render(
                 frames, binary[0, 1], selected, self.heatmaps_dir / request_id,
                 frame_numbers, self._denormalize,
             )
-            # TODO: replace with dedicated per-artifact classifiers once trained.
-            fake = prediction == "FAKE"
-            frequency_energy = float(self.model.dct_energies(frames).mean().detach().cpu())
+            report(95, "Compiling result")
             return {
                 "prediction": prediction,
                 "confidence": confidence,
                 "heatmapImages": [f"heatmaps/{request_id}/{name}" for name in names],
                 "suspiciousFrames": [frame_numbers[index] for index in selected],
-                "artifacts": {"lighting": fake, "blending": fake, "eyeBlink": fake, "headPose": fake,
-                              "fft": frequency_energy > 0.08},
+                "artifacts": {name: value >= 0.5 for name, value in artifact_scores.items()},
                 "metrics": {"framesAnalyzed": len(raw_frames), "facesDetected": len(crops),
-                            "backboneSource": self.model.spatial.source, "headsUntrained": True},
+                            "backboneSource": self.model.spatial.source,
+                            "binaryHeadSource": "dfdc-trained" if self.model.spatial.has_dfdc_head else "untrained",
+                            "headsUntrained": True,
+                            "artifactScores": artifact_scores,
+                            "frameScores": {str(frame_numbers[index]): float(frame_scores[index]) for index in selected},
+                            "modelSignal": model_signal},
                 "modelVersion": MODEL_VERSION,
             }
         finally:
             cam.close()
+            if self.device.type == "mps": torch.mps.empty_cache()

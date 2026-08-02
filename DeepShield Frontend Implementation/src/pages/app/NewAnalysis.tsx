@@ -48,6 +48,7 @@ export default function NewAnalysis() {
     setUploadPct(0);
 
     let msgIdx = 0;
+    let progressPoll: number | undefined;
     const interval = setInterval(() => {
       msgIdx = (msgIdx + 1) % analyzeMessages.length;
       setAnalyzeIdx(msgIdx);
@@ -55,11 +56,17 @@ export default function NewAnalysis() {
 
     try {
       const uploaded = await videosApi.upload(file, setUploadPct);
-      const analysis = await videosApi.analyze(uploaded.id);
+      const requestId = crypto.randomUUID();
+      progressPoll = window.setInterval(async () => {
+        try { setUploadPct((await videosApi.getInferenceProgress(requestId)).percent); } catch { /* request is starting */ }
+      }, 500);
+      const analysis = await videosApi.analyze(uploaded.id, requestId);
       clearInterval(interval);
+      if (progressPoll) clearInterval(progressPoll);
       navigate(`/app/cases/${analysis.videoId}`);
     } catch (err) {
       clearInterval(interval);
+      if (progressPoll) clearInterval(progressPoll);
       setError(getErrorMessage(err));
       setStep('upload');
     }

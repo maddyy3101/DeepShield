@@ -7,6 +7,11 @@ import { useApiQuery } from '../../hooks/useApiQuery';
 import { getErrorMessage } from '../../api/errorMessage';
 import type { AnalysisResponse, ArtifactResponse } from '../../types/api';
 
+const inferenceImageUrl = (path: string) => path.startsWith('http')
+  ? path
+  : `${import.meta.env.VITE_INFERENCE_URL ?? 'http://localhost:8000'}/${path.replace(/^\//, '')}`;
+const originalImageUrl = (path: string) => inferenceImageUrl(path.replace(/\.png(?=($|\?))/, '_original.png'));
+
 function ConfidenceGauge({ value, prediction }: { value: number; prediction: 'REAL' | 'FAKE' }) {
   const pct = Math.round(value * 100);
   const color = prediction === 'FAKE' ? '#E11D2E' : '#22D3EE';
@@ -45,6 +50,7 @@ function ConfidenceGauge({ value, prediction }: { value: number; prediction: 'RE
 
 function ArtifactCard({ a }: { a: ArtifactResponse }) {
   const pct = a.confidence != null ? Math.round(a.confidence * 100) : 0;
+  const isSignal = a.remarks?.toLowerCase().includes('signal');
   return (
     <div className={`p-5 rounded-xl border transition-colors ${a.detected ? 'border-accent-alert/30 bg-accent-alert/5' : 'border-border-subtle bg-bg-surface'}`}>
       <div className="flex items-start justify-between mb-3">
@@ -58,7 +64,7 @@ function ArtifactCard({ a }: { a: ArtifactResponse }) {
       </div>
       <div className="mb-2.5">
         <div className="flex items-center justify-between mb-1">
-          <span className="text-xs text-text-muted">Confidence</span>
+          <span className="text-xs text-text-muted">{isSignal ? 'Signal score' : 'Confidence'}</span>
           <span className="text-xs font-medium text-text-primary">{pct}%</span>
         </div>
         <div className="h-1.5 bg-bg-surface-alt rounded-full overflow-hidden">
@@ -105,14 +111,12 @@ function HeatmapViewer({ heatmaps }: { heatmaps: AnalysisResponse['heatmaps'] })
         className="relative rounded-xl overflow-hidden aspect-video bg-bg-surface-alt cursor-ew-resize"
         onMouseMove={mode === 'split' ? handleSliderMove : undefined}
       >
-        <img src={h.imagePath} alt={h.description ?? 'Frame'} className="w-full h-full object-cover" />
-        {mode === 'overlay' && (
-          <div className="absolute inset-0 bg-gradient-to-br from-accent-alert/40 via-accent-warn/20 to-transparent mix-blend-overlay" />
-        )}
+        {mode === 'overlay' && <img src={inferenceImageUrl(h.imagePath)} alt={`Grad-CAM heatmap for frame ${h.frameNumber}`} className="w-full h-full object-contain" />}
         {mode === 'split' && (
           <>
+            <img src={inferenceImageUrl(h.imagePath)} alt={`Grad-CAM heatmap for frame ${h.frameNumber}`} className="absolute inset-0 w-full h-full object-contain" />
             <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - sliderX}% 0 0)` }}>
-              <img src={h.imagePath} alt="Original" className="w-full h-full object-cover" style={{ filter: 'grayscale(30%)' }} />
+              <img src={originalImageUrl(h.imagePath)} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = inferenceImageUrl(h.imagePath); }} alt={`Original face crop from frame ${h.frameNumber}`} className="w-full h-full object-contain" />
             </div>
             <div className="absolute top-0 bottom-0" style={{ left: `${sliderX}%`, width: 2, backgroundColor: '#E11D2E', transform: 'translateX(-50%)' }}>
               <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-accent-alert border-2 border-white" />
@@ -123,7 +127,7 @@ function HeatmapViewer({ heatmaps }: { heatmaps: AnalysisResponse['heatmaps'] })
           Frame #{h.frameNumber}
         </div>
       </div>
-      {h.description && <p className="text-xs text-text-muted mt-2">{h.description}</p>}
+      <p className="text-xs text-text-muted mt-2">Grad-CAM overlay generated from the face crop analysed by the DFDC classifier.</p>
       <div className="grid grid-cols-4 gap-2 mt-4">
         {heatmaps.map((hm, i) => (
           <button
@@ -131,7 +135,7 @@ function HeatmapViewer({ heatmaps }: { heatmaps: AnalysisResponse['heatmaps'] })
             onClick={() => setSelected(i)}
             className={`rounded-lg overflow-hidden aspect-video border-2 transition-colors ${i === selected ? 'border-accent-alert' : 'border-border-subtle hover:border-text-muted'}`}
           >
-            <img src={hm.imagePath} alt={`Frame ${hm.frameNumber}`} className="w-full h-full object-cover" />
+            <img src={inferenceImageUrl(hm.imagePath)} alt={`Frame ${hm.frameNumber}`} className="w-full h-full object-cover" />
           </button>
         ))}
       </div>
@@ -249,7 +253,7 @@ export default function AnalysisReport() {
             <h2 className="font-['Space_Grotesk'] font-bold text-lg">Manipulation Attribution</h2>
             <span className="ml-auto text-xs text-text-muted font-medium">Primary finding</span>
           </div>
-          <p className="text-text-muted text-sm mb-4">The most likely manipulation technique identified by the attribution classifier:</p>
+          <p className="text-text-muted text-sm mb-4">Highest deterministic artifact signal measured in the analysed frames:</p>
           <div className="flex items-center gap-4 p-4 rounded-xl bg-bg-surface border border-border-subtle">
             <div className="w-10 h-10 rounded-lg bg-accent-alert/10 flex items-center justify-center flex-shrink-0">
               <span className="text-lg">🔬</span>
@@ -260,7 +264,7 @@ export default function AnalysisReport() {
             </div>
             <div className="ml-auto text-right">
               <p className="font-['Space_Grotesk'] text-2xl font-bold text-accent-alert">{Math.round((topArtifact.confidence ?? 0) * 100)}%</p>
-              <p className="text-xs text-text-muted">confidence</p>
+              <p className="text-xs text-text-muted">signal score</p>
             </div>
           </div>
         </div>

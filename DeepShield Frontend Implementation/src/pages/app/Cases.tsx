@@ -57,7 +57,7 @@ export default function Cases() {
           <h1 className="font-['Space_Grotesk'] text-3xl font-bold mb-1">My Cases</h1>
           <p className="text-text-muted text-sm">All evidence submissions and analysis results.</p>
         </div>
-        {user?.role !== 'INVESTIGATOR' && (
+        {(
           <Link to="/app/new-analysis" className="px-4 py-2 bg-accent-alert text-white text-sm font-semibold rounded-xl hover:bg-red-600 transition-colors">+ New Analysis</Link>
         )}
       </div>
