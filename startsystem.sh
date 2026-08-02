@@ -4,9 +4,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRONTEND_DIR="$ROOT/DeepShield Frontend Implementation"
 BACKEND_DIR="$ROOT/deepshield-backend"
+INFERENCE_DIR="$ROOT/deepshield-inference"
 LOG_DIR="$ROOT/.tmp/logs"
 BACKEND_LOG="$LOG_DIR/backend.log"
 FRONTEND_LOG="$LOG_DIR/frontend.log"
+INFERENCE_LOG="$LOG_DIR/inference.log"
 
 mkdir -p "$ROOT/.tmp" "$LOG_DIR"
 export TMPDIR="$ROOT/.tmp"
@@ -45,12 +47,19 @@ cleanup() {
     pkill -P "$frontend_pid" 2>/dev/null || true
     kill -9 "$frontend_pid" 2>/dev/null || true
   fi
+  if [[ -n "${inference_pid:-}" ]] && kill -0 "$inference_pid" 2>/dev/null; then
+    pkill -P "$inference_pid" 2>/dev/null || true
+    kill -9 "$inference_pid" 2>/dev/null || true
+  fi
   kill_port_processes 8080
   kill_port_processes 8443
+  kill_port_processes 8000
   kill_port_processes "${backend_port:-8080}"
   kill_port_processes "${frontend_port:-8443}"
+  kill_port_processes "${inference_port:-8000}"
   : >"${BACKEND_LOG:-$LOG_DIR/backend.log}"
   : >"${FRONTEND_LOG:-$LOG_DIR/frontend.log}"
+  : >"${INFERENCE_LOG:-$LOG_DIR/inference.log}"
   echo "Runtime logs reset."
 }
 
@@ -78,15 +87,18 @@ wait_for_http() {
 
 backend_port="$(pick_backend_port)"
 frontend_port="${FRONTEND_PORT:-8443}"
+inference_port="${INFERENCE_PORT:-8000}"
 export BACKEND_PORT="$backend_port"
 export SERVER_PORT="$backend_port"
 export VITE_API_BASE_URL="${VITE_API_BASE_URL:-/}"
 export VITE_BACKEND_URL="${VITE_BACKEND_URL:-http://localhost:${backend_port}}"
 export VITE_USE_MOCK_API="${VITE_USE_MOCK_API:-false}"
 export VITE_PORT="$frontend_port"
+export INFERENCE_URL="${INFERENCE_URL:-http://localhost:${inference_port}}"
 
 frontend_runner=""
 backend_runner=""
+inference_runner=""
 
 if command -v npm >/dev/null 2>&1; then
   frontend_runner="npm run dev"
@@ -118,11 +130,26 @@ if [ ! -d "$BACKEND_DIR" ]; then
   exit 1
 fi
 
+if [ ! -d "$INFERENCE_DIR" ]; then
+  echo "Error: inference directory not found: $INFERENCE_DIR" >&2
+  exit 1
+fi
+
+if [ -x "$INFERENCE_DIR/.venv/bin/uvicorn" ]; then
+  inference_runner=".venv/bin/uvicorn"
+elif command -v uvicorn >/dev/null 2>&1; then
+  inference_runner="uvicorn"
+else
+  echo "Error: inference dependencies are missing. Run: cd deepshield-inference && python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt" >&2
+  exit 1
+fi
+
 trap 'cleanup; exit 0' SIGINT SIGTERM
 
 reset_logs() {
   : >"${BACKEND_LOG:-$LOG_DIR/backend.log}"
   : >"${FRONTEND_LOG:-$LOG_DIR/frontend.log}"
+  : >"${INFERENCE_LOG:-$LOG_DIR/inference.log}"
 }
 
 reset_logs
@@ -130,8 +157,10 @@ reset_logs
 # Kill any stale processes on the ports we need before starting
 kill_port_processes 8080
 kill_port_processes 8443
+kill_port_processes 8000
 kill_port_processes "$backend_port"
 kill_port_processes "$frontend_port"
+kill_port_processes "$inference_port"
 
 if [ ! -d "$FRONTEND_DIR/node_modules" ]; then
   echo "Installing frontend dependencies in '$FRONTEND_DIR'..."
@@ -146,6 +175,7 @@ cd "$ROOT"
 
 frontend_pid=0
 backend_pid=0
+inference_pid=0
 
 backend_runner="SERVER_PORT=$backend_port $backend_runner"
 
@@ -157,12 +187,22 @@ echo "Starting backend on port ${backend_port}"
 bash -lc "cd \"$BACKEND_DIR\" && $backend_runner" >"$BACKEND_LOG" 2>&1 &
 backend_pid=$!
 
+echo "Starting inference service on port ${inference_port}"
+bash -lc "cd \"$INFERENCE_DIR\" && exec $inference_runner app.main:app --host 0.0.0.0 --port $inference_port" >"$INFERENCE_LOG" 2>&1 &
+inference_pid=$!
+
 echo "Starting frontend on port ${frontend_port}"
 bash -lc "cd \"$FRONTEND_DIR\" && $frontend_runner" >"$FRONTEND_LOG" 2>&1 &
 frontend_pid=$!
 
 if ! wait_for_http "Backend" "http://localhost:${backend_port}/actuator/health" 90; then
   echo "Backend failed to become healthy. See $BACKEND_LOG"
+  cleanup
+  exit 1
+fi
+
+if ! wait_for_http "Inference service" "http://localhost:${inference_port}/health" 180; then
+  echo "Inference service failed to become healthy. See $INFERENCE_LOG"
   cleanup
   exit 1
 fi
@@ -176,5 +216,6 @@ fi
 echo "All OK"
 echo "Frontend: http://localhost:${frontend_port}"
 echo "Backend: http://localhost:${backend_port}"
+echo "Inference: http://localhost:${inference_port}"
 
-wait "$backend_pid" "$frontend_pid"
+wait "$backend_pid" "$frontend_pid" "$inference_pid"

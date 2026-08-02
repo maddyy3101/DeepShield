@@ -39,7 +39,8 @@ class GradCAM:
             red = Image.new("RGB", heat.size, (255, 0, 0))
             base = denormalize(frames[index]).permute(1, 2, 0).detach().cpu().numpy()
             face = Image.fromarray((base.clip(0, 1) * 255).astype("uint8"))
-            overlay = Image.composite(red, face, heat).blend(face, 0.45)
+            composited = Image.composite(red, face, heat)
+            overlay = Image.blend(composited, face, 0.45)
             name = f"frame_{frame_numbers[index]:04d}.png"
             overlay.save(output_dir / name, "PNG")
             paths.append(name)
