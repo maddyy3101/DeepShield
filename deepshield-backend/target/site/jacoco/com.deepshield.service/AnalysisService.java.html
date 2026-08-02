@@ -47,59 +47,73 @@ public class AnalysisService {
 <span class="fc" id="L47">            r.setModelVersion(response.modelVersion());</span>
 <span class="pc bpc" id="L48" title="1 of 2 branches missed.">            r.setMetrics(response.metrics() == null ? &quot;{}&quot; : response.metrics().toString());</span>
 <span class="fc" id="L49">            r = results.save(r);</span>
-<span class="pc bpc" id="L50" title="1 of 2 branches missed.">            if (response.artifacts() != null)</span>
-<span class="fc bfc" id="L51" title="All 2 branches covered.">                for (var x : response.artifacts().entrySet()) {</span>
-<span class="fc" id="L52">                    var a = new Artifact();</span>
-<span class="fc" id="L53">                    a.setAnalysisResult(r);</span>
+<span class="fc" id="L50">            persistHeatmaps(r, response.heatmapImages(), response.suspiciousFrames());</span>
+<span class="pc bpc" id="L51" title="1 of 2 branches missed.">            if (response.artifacts() != null)</span>
+<span class="fc bfc" id="L52" title="All 2 branches covered.">                for (var x : response.artifacts().entrySet()) {</span>
+<span class="fc" id="L53">                    var a = new Artifact();</span>
+<span class="fc" id="L54">                    a.setAnalysisResult(r);</span>
                     try {
-<span class="fc" id="L55">                        a.setType(Artifact.Type.valueOf(x.getKey().replace(&quot;lighting&quot;, &quot;LIGHTING&quot;)</span>
-<span class="fc" id="L56">                                .replace(&quot;blending&quot;, &quot;FACE_BLENDING&quot;).replace(&quot;fft&quot;, &quot;FREQUENCY&quot;)</span>
-<span class="fc" id="L57">                                .replace(&quot;eyeBlink&quot;, &quot;EYE_BLINK&quot;).replace(&quot;headPose&quot;, &quot;HEAD_POSE&quot;).toUpperCase()));</span>
-<span class="pc" id="L58">                    } catch (Exception ignored) {</span>
-<span class="nc" id="L59">                        continue;</span>
+<span class="fc" id="L56">                        a.setType(Artifact.Type.valueOf(x.getKey().replace(&quot;lighting&quot;, &quot;LIGHTING&quot;)</span>
+<span class="fc" id="L57">                                .replace(&quot;blending&quot;, &quot;FACE_BLENDING&quot;).replace(&quot;fft&quot;, &quot;FREQUENCY&quot;)</span>
+<span class="fc" id="L58">                                .replace(&quot;eyeBlink&quot;, &quot;EYE_BLINK&quot;).replace(&quot;headPose&quot;, &quot;HEAD_POSE&quot;).toUpperCase()));</span>
+<span class="pc" id="L59">                    } catch (Exception ignored) {</span>
+<span class="nc" id="L60">                        continue;</span>
                     }
-<span class="fc" id="L61">                    a.setDetected(x.getValue());</span>
-<span class="fc" id="L62">                    artifacts.save(a);</span>
+<span class="fc" id="L62">                    a.setDetected(x.getValue());</span>
+<span class="fc" id="L63">                    artifacts.save(a);</span>
                 }
-<span class="fc" id="L64">            v.setAnalysisStatus(Video.AnalysisStatus.COMPLETED);</span>
-<span class="fc" id="L65">            auditService.log(user, &quot;ANALYSIS&quot;, &quot;VIDEO&quot;, videoId, ipAddress, userAgent);</span>
-<span class="fc" id="L66">            return toResponse(r);</span>
-<span class="nc" id="L67">        } catch (RuntimeException e) {</span>
-<span class="nc" id="L68">            v.setAnalysisStatus(Video.AnalysisStatus.FAILED);</span>
-<span class="nc" id="L69">            throw e;</span>
+<span class="fc" id="L65">            v.setAnalysisStatus(Video.AnalysisStatus.COMPLETED);</span>
+<span class="fc" id="L66">            auditService.log(user, &quot;ANALYSIS&quot;, &quot;VIDEO&quot;, videoId, ipAddress, userAgent);</span>
+<span class="fc" id="L67">            return toResponse(r);</span>
+<span class="nc" id="L68">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L69">            v.setAnalysisStatus(Video.AnalysisStatus.FAILED);</span>
+<span class="nc" id="L70">            throw e;</span>
         }
     }
 
     public AnalysisResponse get(UUID id) {
-<span class="nc" id="L74">        return toResponse(results.findById(id).orElseThrow(() -&gt; new IllegalArgumentException(&quot;Analysis not found&quot;)));</span>
+<span class="nc" id="L75">        return toResponse(results.findById(id).orElseThrow(() -&gt; new IllegalArgumentException(&quot;Analysis not found&quot;)));</span>
     }
 
     /** Returns the analysis for a given video ID (used by GET /api/videos/{id}/analysis). */
     public AnalysisResponse getByVideoId(UUID videoId) {
-<span class="nc" id="L79">        return toResponse(results.findByVideoId(videoId)</span>
-<span class="nc" id="L80">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;No analysis found for this video&quot;)));</span>
+<span class="nc" id="L80">        return toResponse(results.findByVideoId(videoId)</span>
+<span class="nc" id="L81">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;No analysis found for this video&quot;)));</span>
     }
 
     private AnalysisResponse toResponse(AnalysisResult analysis) {
-<span class="fc" id="L84">        var artifactResponses = artifacts.findByAnalysisResultId(analysis.getId()).stream()</span>
-<span class="fc" id="L85">                .map(artifactMapper::toResponse)</span>
-<span class="fc" id="L86">                .toList();</span>
-<span class="fc" id="L87">        var heatmapResponses = heatmaps.findByAnalysisResultId(analysis.getId()).stream()</span>
-<span class="fc" id="L88">                .map(heatmapMapper::toResponse)</span>
-<span class="fc" id="L89">                .toList();</span>
-<span class="fc" id="L90">        return analysisResultMapper.toResponse(analysis, artifactResponses, heatmapResponses);</span>
+<span class="fc" id="L85">        var artifactResponses = artifacts.findByAnalysisResultId(analysis.getId()).stream()</span>
+<span class="fc" id="L86">                .map(artifactMapper::toResponse)</span>
+<span class="fc" id="L87">                .toList();</span>
+<span class="fc" id="L88">        var heatmapResponses = heatmaps.findByAnalysisResultId(analysis.getId()).stream()</span>
+<span class="fc" id="L89">                .map(heatmapMapper::toResponse)</span>
+<span class="fc" id="L90">                .toList();</span>
+<span class="fc" id="L91">        return analysisResultMapper.toResponse(analysis, artifactResponses, heatmapResponses);</span>
     }
+
+    /** Stores inference image paths with their matching source frame numbers. */
+    private void persistHeatmaps(AnalysisResult analysis, List&lt;String&gt; imagePaths, List&lt;Integer&gt; suspiciousFrames) {
+<span class="pc bpc" id="L96" title="2 of 4 branches missed.">        if (imagePaths == null || imagePaths.isEmpty()) return;</span>
+<span class="nc bnc" id="L97" title="All 2 branches missed.">        for (int index = 0; index &lt; imagePaths.size(); index++) {</span>
+<span class="nc" id="L98">            var heatmap = new Heatmap();</span>
+<span class="nc" id="L99">            heatmap.setAnalysisResult(analysis);</span>
+<span class="nc" id="L100">            heatmap.setImagePath(imagePaths.get(index));</span>
+<span class="nc bnc" id="L101" title="All 4 branches missed.">            heatmap.setFrameNumber(suspiciousFrames != null &amp;&amp; index &lt; suspiciousFrames.size()</span>
+<span class="nc" id="L102">                    ? suspiciousFrames.get(index) : 0);</span>
+<span class="nc" id="L103">            heatmaps.save(heatmap);</span>
+        }
+<span class="nc" id="L105">    }</span>
 
     /** Deterministic mock response used when the inference server is unavailable. */
     private InferenceDtos.Response mockResponse() {
-<span class="nc" id="L95">        return new InferenceDtos.Response(</span>
-<span class="nc" id="L96">                &quot;FAKE&quot;,</span>
-<span class="nc" id="L97">                0.87,</span>
-<span class="nc" id="L98">                List.of(),</span>
-<span class="nc" id="L99">                List.of(),</span>
-<span class="nc" id="L100">                Map.of(&quot;LIGHTING&quot;, true, &quot;FACE_BLENDING&quot;, true, &quot;FREQUENCY&quot;, false, &quot;EYE_BLINK&quot;, false, &quot;HEAD_POSE&quot;, true),</span>
-<span class="nc" id="L101">                Map.of(&quot;note&quot;, &quot;mock&quot;),</span>
-<span class="nc" id="L102">                &quot;mock-v1.0&quot;);</span>
+<span class="nc" id="L109">        return new InferenceDtos.Response(</span>
+<span class="nc" id="L110">                &quot;FAKE&quot;,</span>
+<span class="nc" id="L111">                0.87,</span>
+<span class="nc" id="L112">                List.of(),</span>
+<span class="nc" id="L113">                List.of(),</span>
+<span class="nc" id="L114">                Map.of(&quot;LIGHTING&quot;, true, &quot;FACE_BLENDING&quot;, true, &quot;FREQUENCY&quot;, false, &quot;EYE_BLINK&quot;, false, &quot;HEAD_POSE&quot;, true),</span>
+<span class="nc" id="L115">                Map.of(&quot;note&quot;, &quot;mock&quot;),</span>
+<span class="nc" id="L116">                &quot;mock-v1.0&quot;);</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

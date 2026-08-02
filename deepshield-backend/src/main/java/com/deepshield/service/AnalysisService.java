@@ -47,6 +47,7 @@ public class AnalysisService {
             r.setModelVersion(response.modelVersion());
             r.setMetrics(response.metrics() == null ? "{}" : response.metrics().toString());
             r = results.save(r);
+            persistHeatmaps(r, response.heatmapImages(), response.suspiciousFrames());
             if (response.artifacts() != null)
                 for (var x : response.artifacts().entrySet()) {
                     var a = new Artifact();
@@ -88,6 +89,19 @@ public class AnalysisService {
                 .map(heatmapMapper::toResponse)
                 .toList();
         return analysisResultMapper.toResponse(analysis, artifactResponses, heatmapResponses);
+    }
+
+    /** Stores inference image paths with their matching source frame numbers. */
+    private void persistHeatmaps(AnalysisResult analysis, List<String> imagePaths, List<Integer> suspiciousFrames) {
+        if (imagePaths == null || imagePaths.isEmpty()) return;
+        for (int index = 0; index < imagePaths.size(); index++) {
+            var heatmap = new Heatmap();
+            heatmap.setAnalysisResult(analysis);
+            heatmap.setImagePath(imagePaths.get(index));
+            heatmap.setFrameNumber(suspiciousFrames != null && index < suspiciousFrames.size()
+                    ? suspiciousFrames.get(index) : 0);
+            heatmaps.save(heatmap);
+        }
     }
 
     /** Deterministic mock response used when the inference server is unavailable. */

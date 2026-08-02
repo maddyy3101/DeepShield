@@ -66,6 +66,16 @@ npm install
 npm run dev
 ```
 
+**Inference service**
+```bash
+cd deepshield-inference
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+See [`deepshield-inference/README.md`](deepshield-inference/README.md) for the required DFDC backbone checkpoint download and its pretrained/untrained scope.
+
 ### Docker Compose
 
 ```bash

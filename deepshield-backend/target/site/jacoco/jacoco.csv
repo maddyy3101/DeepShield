@@ -5,7 +5,7 @@ DeepShield Backend,com.deepshield.service,AuditService,47,42,4,2,12,11,5,3,3,2
 DeepShield Backend,com.deepshield.service,VideoService,86,108,5,7,15,20,9,5,4,4
 DeepShield Backend,com.deepshield.service,DashboardService,54,67,5,1,3,17,6,1,3,1
 DeepShield Backend,com.deepshield.service,StorageService,47,115,2,4,10,21,4,5,2,4
-DeepShield Backend,com.deepshield.service,AnalysisService,72,171,2,4,16,33,7,3,5,2
+DeepShield Backend,com.deepshield.service,AnalysisService,114,184,10,6,24,35,12,4,5,3
 DeepShield Backend,com.deepshield.service,AuthService,191,157,16,4,34,27,22,6,12,6
 DeepShield Backend,com.deepshield.entity,Video.Status,0,24,0,0,0,2,0,1,0,1
 DeepShield Backend,com.deepshield.entity,PasswordResetToken,7,0,0,0,3,0,1,0,1,0
