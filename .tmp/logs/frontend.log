@@ -1,0 +1,13 @@
+
+> figma-make-app@1.0.0 dev
+> vite --host 0.0.0.0
+
+You are using Node.js 20.16.0. Vite requires Node.js version 20.19+ or 22.12+. Please upgrade your Node.js version.
+11:50:32 AM [vite] (client) Re-optimizing dependencies because vite config has changed
+
+  VITE v8.1.5  ready in 363 ms
+
+  ➜  Local:   http://localhost:8443/
+  ➜  Network: http://172.120.15.104:8443/
+11:54:38 AM [vite] (client) hmr update /src/index.css
+11:55:03 AM [vite] (client) hmr update /src/index.css

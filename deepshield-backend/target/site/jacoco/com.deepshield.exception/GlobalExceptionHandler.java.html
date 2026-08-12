@@ -3,44 +3,48 @@
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.time.*;
 import java.util.*;
 
 @RestControllerAdvice
-<span class="fc" id="L10">public class GlobalExceptionHandler {</span>
+<span class="fc" id="L12">public class GlobalExceptionHandler {</span>
+<span class="fc" id="L13">    private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);</span>
     @ExceptionHandler(Exceptions.VideoNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     Map&lt;String, Object&gt; notFound(Exception e) {
-<span class="nc" id="L14">        return body(e.getMessage());</span>
+<span class="nc" id="L17">        return body(e.getMessage());</span>
     }
 
     @ExceptionHandler({ Exceptions.DuplicateVideoException.class, IllegalArgumentException.class })
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     Map&lt;String, Object&gt; bad(Exception e) {
-<span class="nc" id="L20">        return body(e.getMessage());</span>
+<span class="nc" id="L23">        return body(e.getMessage());</span>
     }
 
     @ExceptionHandler(Exceptions.AnalysisFailedException.class)
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     Map&lt;String, Object&gt; analysisUnavailable(Exception e) {
-<span class="nc" id="L26">        return body(&quot;Analysis service temporarily unavailable&quot;);</span>
+<span class="nc" id="L29">        return body(&quot;Analysis service temporarily unavailable&quot;);</span>
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     Map&lt;String, Object&gt; validation(MethodArgumentNotValidException e) {
-<span class="fc" id="L32">        return body(e.getBindingResult().getFieldErrors().stream().findFirst()</span>
-<span class="fc" id="L33">                .map(x -&gt; x.getField() + &quot;: &quot; + x.getDefaultMessage()).orElse(&quot;Validation failed&quot;));</span>
+<span class="fc" id="L35">        return body(e.getBindingResult().getFieldErrors().stream().findFirst()</span>
+<span class="fc" id="L36">                .map(x -&gt; x.getField() + &quot;: &quot; + x.getDefaultMessage()).orElse(&quot;Validation failed&quot;));</span>
     }
 
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     Map&lt;String, Object&gt; error(Exception e) {
-<span class="nc" id="L39">        return body(&quot;Unexpected server error&quot;);</span>
+<span class="nc" id="L42">        LOGGER.error(&quot;Unhandled API error&quot;, e);</span>
+<span class="nc" id="L43">        return body(&quot;Unexpected server error&quot;);</span>
     }
 
     private Map&lt;String, Object&gt; body(String m) {
-<span class="fc" id="L43">        return Map.of(&quot;timestamp&quot;, Instant.now(), &quot;message&quot;, m);</span>
+<span class="fc" id="L47">        return Map.of(&quot;timestamp&quot;, Instant.now(), &quot;message&quot;, m);</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

@@ -28,92 +28,93 @@ public class AnalysisService {
     private final AuditService auditService;
 
     @Transactional
-    public AnalysisResponse analyze(UUID videoId, User user, String ipAddress, String userAgent) {
+    public AnalysisResponse analyze(UUID videoId, User user, String ipAddress, String userAgent, String requestId) {
 <span class="fc" id="L32">        var v = videoService.get(videoId);</span>
 <span class="fc" id="L33">        v.setAnalysisStatus(Video.AnalysisStatus.PROCESSING);</span>
 <span class="fc" id="L34">        long start = System.currentTimeMillis();</span>
         try {
-            InferenceDtos.Response response;
-            try {
-<span class="fc" id="L38">                response = client.analyze(Paths.get(v.getFilePath()));</span>
-<span class="pc" id="L39">            } catch (AnalysisFailedException e) {</span>
-<span class="nc" id="L40">                response = mockResponse();</span>
-            }
-<span class="fc" id="L42">            var r = new AnalysisResult();</span>
-<span class="fc" id="L43">            r.setVideo(v);</span>
-<span class="fc" id="L44">            r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));</span>
-<span class="fc" id="L45">            r.setConfidence(response.confidence());</span>
-<span class="fc" id="L46">            r.setProcessingTime(System.currentTimeMillis() - start);</span>
-<span class="fc" id="L47">            r.setModelVersion(response.modelVersion());</span>
-<span class="pc bpc" id="L48" title="1 of 2 branches missed.">            r.setMetrics(response.metrics() == null ? &quot;{}&quot; : response.metrics().toString());</span>
-<span class="fc" id="L49">            r = results.save(r);</span>
-<span class="fc" id="L50">            persistHeatmaps(r, response.heatmapImages(), response.suspiciousFrames());</span>
-<span class="pc bpc" id="L51" title="1 of 2 branches missed.">            if (response.artifacts() != null)</span>
-<span class="fc bfc" id="L52" title="All 2 branches covered.">                for (var x : response.artifacts().entrySet()) {</span>
-<span class="fc" id="L53">                    var a = new Artifact();</span>
-<span class="fc" id="L54">                    a.setAnalysisResult(r);</span>
+<span class="fc" id="L36">            InferenceDtos.Response response = client.analyze(Paths.get(v.getFilePath()), requestId);</span>
+<span class="fc" id="L37">            var r = new AnalysisResult();</span>
+<span class="fc" id="L38">            r.setVideo(v);</span>
+<span class="fc" id="L39">            r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));</span>
+<span class="fc" id="L40">            r.setConfidence(response.confidence());</span>
+<span class="fc" id="L41">            r.setProcessingTime(System.currentTimeMillis() - start);</span>
+<span class="fc" id="L42">            r.setModelVersion(response.modelVersion());</span>
+<span class="pc bpc" id="L43" title="1 of 2 branches missed.">            r.setMetrics(response.metrics() == null ? &quot;{}&quot; : response.metrics().toString());</span>
+<span class="fc" id="L44">            r = results.save(r);</span>
+<span class="fc" id="L45">            persistHeatmaps(r, response.heatmapImages(), response.suspiciousFrames(), response.metrics());</span>
+<span class="pc bpc" id="L46" title="1 of 2 branches missed.">            if (response.artifacts() != null)</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">                for (var x : response.artifacts().entrySet()) {</span>
+<span class="fc" id="L48">                    var a = new Artifact();</span>
+<span class="fc" id="L49">                    a.setAnalysisResult(r);</span>
                     try {
-<span class="fc" id="L56">                        a.setType(Artifact.Type.valueOf(x.getKey().replace(&quot;lighting&quot;, &quot;LIGHTING&quot;)</span>
-<span class="fc" id="L57">                                .replace(&quot;blending&quot;, &quot;FACE_BLENDING&quot;).replace(&quot;fft&quot;, &quot;FREQUENCY&quot;)</span>
-<span class="fc" id="L58">                                .replace(&quot;eyeBlink&quot;, &quot;EYE_BLINK&quot;).replace(&quot;headPose&quot;, &quot;HEAD_POSE&quot;).toUpperCase()));</span>
-<span class="pc" id="L59">                    } catch (Exception ignored) {</span>
-<span class="nc" id="L60">                        continue;</span>
+<span class="fc" id="L51">                        a.setType(Artifact.Type.valueOf(x.getKey().replace(&quot;lighting&quot;, &quot;LIGHTING&quot;)</span>
+<span class="fc" id="L52">                                .replace(&quot;blending&quot;, &quot;FACE_BLENDING&quot;).replace(&quot;fft&quot;, &quot;FREQUENCY&quot;)</span>
+<span class="fc" id="L53">                                .replace(&quot;eyeBlink&quot;, &quot;EYE_BLINK&quot;).replace(&quot;headPose&quot;, &quot;HEAD_POSE&quot;).toUpperCase()));</span>
+<span class="pc" id="L54">                    } catch (Exception ignored) {</span>
+<span class="nc" id="L55">                        continue;</span>
                     }
-<span class="fc" id="L62">                    a.setDetected(x.getValue());</span>
-<span class="fc" id="L63">                    artifacts.save(a);</span>
+<span class="fc" id="L57">                    a.setDetected(x.getValue());</span>
+<span class="fc" id="L58">                    Double signal = nestedMetric(response.metrics(), &quot;artifactScores&quot;, x.getKey());</span>
+<span class="fc" id="L59">                    a.setConfidence(signal);</span>
+<span class="fc" id="L60">                    a.setRemarks(&quot;Deterministic visual signal from the analysed frames; dedicated artifact classifier is not trained.&quot;);</span>
+<span class="fc" id="L61">                    artifacts.save(a);</span>
                 }
-<span class="fc" id="L65">            v.setAnalysisStatus(Video.AnalysisStatus.COMPLETED);</span>
-<span class="fc" id="L66">            auditService.log(user, &quot;ANALYSIS&quot;, &quot;VIDEO&quot;, videoId, ipAddress, userAgent);</span>
-<span class="fc" id="L67">            return toResponse(r);</span>
-<span class="nc" id="L68">        } catch (RuntimeException e) {</span>
-<span class="nc" id="L69">            v.setAnalysisStatus(Video.AnalysisStatus.FAILED);</span>
-<span class="nc" id="L70">            throw e;</span>
+<span class="fc" id="L63">            v.setAnalysisStatus(Video.AnalysisStatus.COMPLETED);</span>
+<span class="fc" id="L64">            auditService.log(user, &quot;ANALYSIS&quot;, &quot;VIDEO&quot;, videoId, ipAddress, userAgent);</span>
+<span class="fc" id="L65">            return toResponse(r);</span>
+<span class="nc" id="L66">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L67">            v.setAnalysisStatus(Video.AnalysisStatus.FAILED);</span>
+<span class="nc" id="L68">            throw e;</span>
         }
     }
 
     public AnalysisResponse get(UUID id) {
-<span class="nc" id="L75">        return toResponse(results.findById(id).orElseThrow(() -&gt; new IllegalArgumentException(&quot;Analysis not found&quot;)));</span>
+<span class="nc" id="L73">        return toResponse(results.findById(id).orElseThrow(() -&gt; new IllegalArgumentException(&quot;Analysis not found&quot;)));</span>
     }
 
     /** Returns the analysis for a given video ID (used by GET /api/videos/{id}/analysis). */
     public AnalysisResponse getByVideoId(UUID videoId) {
-<span class="nc" id="L80">        return toResponse(results.findByVideoId(videoId)</span>
-<span class="nc" id="L81">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;No analysis found for this video&quot;)));</span>
+<span class="nc" id="L78">        return toResponse(results.findByVideoId(videoId)</span>
+<span class="nc" id="L79">                .orElseThrow(() -&gt; new IllegalArgumentException(&quot;No analysis found for this video&quot;)));</span>
     }
 
     private AnalysisResponse toResponse(AnalysisResult analysis) {
-<span class="fc" id="L85">        var artifactResponses = artifacts.findByAnalysisResultId(analysis.getId()).stream()</span>
-<span class="fc" id="L86">                .map(artifactMapper::toResponse)</span>
-<span class="fc" id="L87">                .toList();</span>
-<span class="fc" id="L88">        var heatmapResponses = heatmaps.findByAnalysisResultId(analysis.getId()).stream()</span>
-<span class="fc" id="L89">                .map(heatmapMapper::toResponse)</span>
-<span class="fc" id="L90">                .toList();</span>
-<span class="fc" id="L91">        return analysisResultMapper.toResponse(analysis, artifactResponses, heatmapResponses);</span>
+<span class="fc" id="L83">        var artifactResponses = artifacts.findByAnalysisResultId(analysis.getId()).stream()</span>
+<span class="fc" id="L84">                .map(artifactMapper::toResponse)</span>
+<span class="fc" id="L85">                .toList();</span>
+<span class="fc" id="L86">        var heatmapResponses = heatmaps.findByAnalysisResultId(analysis.getId()).stream()</span>
+<span class="fc" id="L87">                .map(heatmapMapper::toResponse)</span>
+<span class="fc" id="L88">                .toList();</span>
+<span class="fc" id="L89">        return analysisResultMapper.toResponse(analysis, artifactResponses, heatmapResponses);</span>
     }
 
     /** Stores inference image paths with their matching source frame numbers. */
-    private void persistHeatmaps(AnalysisResult analysis, List&lt;String&gt; imagePaths, List&lt;Integer&gt; suspiciousFrames) {
-<span class="pc bpc" id="L96" title="2 of 4 branches missed.">        if (imagePaths == null || imagePaths.isEmpty()) return;</span>
-<span class="nc bnc" id="L97" title="All 2 branches missed.">        for (int index = 0; index &lt; imagePaths.size(); index++) {</span>
-<span class="nc" id="L98">            var heatmap = new Heatmap();</span>
-<span class="nc" id="L99">            heatmap.setAnalysisResult(analysis);</span>
-<span class="nc" id="L100">            heatmap.setImagePath(imagePaths.get(index));</span>
-<span class="nc bnc" id="L101" title="All 4 branches missed.">            heatmap.setFrameNumber(suspiciousFrames != null &amp;&amp; index &lt; suspiciousFrames.size()</span>
-<span class="nc" id="L102">                    ? suspiciousFrames.get(index) : 0);</span>
-<span class="nc" id="L103">            heatmaps.save(heatmap);</span>
+    private void persistHeatmaps(AnalysisResult analysis, List&lt;String&gt; imagePaths, List&lt;Integer&gt; suspiciousFrames,
+                                 Map&lt;String, Object&gt; metrics) {
+<span class="pc bpc" id="L95" title="1 of 4 branches missed.">        if (imagePaths == null || imagePaths.isEmpty()) return;</span>
+<span class="fc bfc" id="L96" title="All 2 branches covered.">        for (int index = 0; index &lt; imagePaths.size(); index++) {</span>
+<span class="fc" id="L97">            var heatmap = new Heatmap();</span>
+<span class="fc" id="L98">            heatmap.setAnalysisResult(analysis);</span>
+<span class="fc" id="L99">            heatmap.setImagePath(imagePaths.get(index));</span>
+<span class="pc bpc" id="L100" title="2 of 4 branches missed.">            int frameNumber = suspiciousFrames != null &amp;&amp; index &lt; suspiciousFrames.size()</span>
+<span class="pc" id="L101">                    ? suspiciousFrames.get(index) : 0;</span>
+<span class="fc" id="L102">            heatmap.setFrameNumber(frameNumber);</span>
+<span class="fc" id="L103">            Double score = nestedMetric(metrics, &quot;frameScores&quot;, String.valueOf(frameNumber));</span>
+<span class="pc bpc" id="L104" title="1 of 2 branches missed.">            if (score != null) {</span>
+<span class="fc" id="L105">                heatmap.setDescription(String.format(Locale.ROOT,</span>
+<span class="fc" id="L106">                        &quot;{\&quot;score\&quot;:%.6f}&quot;, score));</span>
+            }
+<span class="fc" id="L108">            heatmaps.save(heatmap);</span>
         }
-<span class="nc" id="L105">    }</span>
+<span class="fc" id="L110">    }</span>
 
-    /** Deterministic mock response used when the inference server is unavailable. */
-    private InferenceDtos.Response mockResponse() {
-<span class="nc" id="L109">        return new InferenceDtos.Response(</span>
-<span class="nc" id="L110">                &quot;FAKE&quot;,</span>
-<span class="nc" id="L111">                0.87,</span>
-<span class="nc" id="L112">                List.of(),</span>
-<span class="nc" id="L113">                List.of(),</span>
-<span class="nc" id="L114">                Map.of(&quot;LIGHTING&quot;, true, &quot;FACE_BLENDING&quot;, true, &quot;FREQUENCY&quot;, false, &quot;EYE_BLINK&quot;, false, &quot;HEAD_POSE&quot;, true),</span>
-<span class="nc" id="L115">                Map.of(&quot;note&quot;, &quot;mock&quot;),</span>
-<span class="nc" id="L116">                &quot;mock-v1.0&quot;);</span>
+    @SuppressWarnings(&quot;unchecked&quot;)
+    private Double nestedMetric(Map&lt;String, Object&gt; metrics, String group, String key) {
+<span class="pc bpc" id="L114" title="1 of 4 branches missed.">        if (metrics == null || !(metrics.get(group) instanceof Map&lt;?, ?&gt; values)) return null;</span>
+<span class="fc" id="L115">        Object value = values.get(key);</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        return value instanceof Number number ? number.doubleValue() : null;</span>
     }
+
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.13.202504020838</span></div></body></html>

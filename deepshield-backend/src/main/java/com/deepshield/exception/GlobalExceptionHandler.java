@@ -3,11 +3,14 @@ package com.deepshield.exception;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.time.*;
 import java.util.*;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
     @ExceptionHandler(Exceptions.VideoNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     Map<String, Object> notFound(Exception e) {
@@ -36,6 +39,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     Map<String, Object> error(Exception e) {
+        LOGGER.error("Unhandled API error", e);
         return body("Unexpected server error");
     }
 

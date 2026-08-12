@@ -35,8 +35,11 @@ class DeepShieldIntegrationTest {
         if (roleRepository.findByName(Role.RoleName.INVESTIGATOR).isEmpty()) {
             roleRepository.save(new Role(Role.RoleName.INVESTIGATOR));
         }
-        when(inferenceClient.analyze(any())).thenReturn(new Response(
-                "FAKE", 99.2, List.of(), List.of(12), Map.of("lighting", true), Map.of(), "test-model"));
+        when(inferenceClient.analyze(any(), any())).thenReturn(new Response(
+                "FAKE", 0.992, List.of("heatmaps/test/frame_0012.png"), List.of(12),
+                Map.of("lighting", false, "blending", true, "eyeBlink", false, "headPose", false, "fft", true),
+                Map.of("artifactScores", Map.of("lighting", 0.12, "blending", 0.82, "eyeBlink", 0.08,
+                        "headPose", 0.04, "fft", 0.73), "frameScores", Map.of("12", 0.992)), "test-model"));
     }
 
     @Test
@@ -54,6 +57,8 @@ class DeepShieldIntegrationTest {
         String videoId = new com.fasterxml.jackson.databind.ObjectMapper().readTree(uploadResponse).get("id").asText();
 
         mockMvc.perform(post("/api/videos/{id}/analyze", videoId).header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.prediction").value("FAKE"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.prediction").value("FAKE"))
+                .andExpect(jsonPath("$.artifacts[?(@.type == 'FACE_BLENDING')].confidence").value(0.82))
+                .andExpect(jsonPath("$.heatmaps[0].frameNumber").value(12));
     }
 }

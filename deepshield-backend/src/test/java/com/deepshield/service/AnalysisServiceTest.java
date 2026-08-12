@@ -38,6 +38,6 @@ class AnalysisServiceTest {
         when(videoService.get(id)).thenThrow(new VideoNotFoundException());
 
         assertThrows(VideoNotFoundException.class,
-                () -> analysisService.analyze(id, new User(), "127.0.0.1", "JUnit"));
+                () -> analysisService.analyze(id, new User(), "127.0.0.1", "JUnit", "test-request"));
     }
 }
