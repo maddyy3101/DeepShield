@@ -13,7 +13,7 @@ const inferenceImageUrl = (path: string) => path.startsWith('http')
 const originalImageUrl = (path: string) => inferenceImageUrl(path.replace(/\.png(?=($|\?))/, '_original.png'));
 
 function ConfidenceGauge({ value, prediction }: { value: number; prediction: 'REAL' | 'FAKE' }) {
-  const pct = Math.round(value * 100);
+  const pct = Math.round(Math.min(1, Math.max(0, value)) * 100);
   const color = prediction === 'FAKE' ? '#E11D2E' : '#22D3EE';
   const r = 80;
   const circ = 2 * Math.PI * r;
@@ -24,17 +24,20 @@ function ConfidenceGauge({ value, prediction }: { value: number; prediction: 'RE
     return () => clearTimeout(t);
   }, [pct]);
 
-  const offset = circ - (animated / 100) * circ * 0.75;
+  // Use a full-length dash with an equally long gap.  The previous 75%/25%
+  // dash pattern merely rotated a fixed-size arc, so the visual did not
+  // represent the displayed confidence.
+  const offset = circ * (1 - animated / 100);
 
   return (
     <div className="relative w-52 h-52 mx-auto">
       <svg viewBox="0 0 200 200" className="w-full h-full -rotate-[135deg]">
-        <circle cx="100" cy="100" r={r} fill="none" stroke="#242832" strokeWidth="14" strokeDasharray={`${circ * 0.75} ${circ * 0.25}`} strokeLinecap="round" />
+        <circle cx="100" cy="100" r={r} fill="none" stroke="#242832" strokeWidth="14" />
         <circle
           cx="100" cy="100" r={r} fill="none"
           stroke={color}
           strokeWidth="14"
-          strokeDasharray={`${circ * 0.75} ${circ * 0.25}`}
+          strokeDasharray={`${circ} ${circ}`}
           strokeDashoffset={offset}
           strokeLinecap="round"
           style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1)' }}

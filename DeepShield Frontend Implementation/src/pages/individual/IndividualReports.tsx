@@ -6,18 +6,20 @@ import { videosApi } from '../../api/client';
 import type { AnalysisResponse, ArtifactResponse, VideoResponse } from '../../types/api';
 
 function ConfidenceGauge({ value, prediction }: { value: number; prediction: 'REAL' | 'FAKE' }) {
-  const pct = Math.round(value * 100);
+  const pct = Math.round(Math.min(1, Math.max(0, value)) * 100);
   const color = prediction === 'FAKE' ? '#E11D2E' : '#22D3EE';
   const r = 80;
   const circ = 2 * Math.PI * r;
   const [animated, setAnimated] = useState(0);
   useEffect(() => { const t = setTimeout(() => setAnimated(pct), 100); return () => clearTimeout(t); }, [pct]);
-  const offset = circ - (animated / 100) * circ * 0.75;
+  // A full-length dash and gap make the ring length proportional to the
+  // displayed confidence; a 75%/25% pattern only rotates a fixed-size arc.
+  const offset = circ * (1 - animated / 100);
   return (
     <div className="relative w-48 h-48 mx-auto">
       <svg viewBox="0 0 200 200" className="w-full h-full -rotate-[135deg]">
-        <circle cx="100" cy="100" r={r} fill="none" stroke="#242832" strokeWidth="14" strokeDasharray={`${circ * 0.75} ${circ * 0.25}`} strokeLinecap="round" />
-        <circle cx="100" cy="100" r={r} fill="none" stroke={color} strokeWidth="14" strokeDasharray={`${circ * 0.75} ${circ * 0.25}`} strokeDashoffset={offset} strokeLinecap="round" style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1)' }} />
+        <circle cx="100" cy="100" r={r} fill="none" stroke="#242832" strokeWidth="14" />
+        <circle cx="100" cy="100" r={r} fill="none" stroke={color} strokeWidth="14" strokeDasharray={`${circ} ${circ}`} strokeDashoffset={offset} strokeLinecap="round" style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.16, 1, 0.3, 1)' }} />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="font-['Space_Grotesk'] text-3xl font-bold" style={{ color }}>{animated}%</span>
