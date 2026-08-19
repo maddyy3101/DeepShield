@@ -9,6 +9,15 @@ LOG_DIR="$ROOT/.tmp/logs"
 BACKEND_LOG="$LOG_DIR/backend.log"
 FRONTEND_LOG="$LOG_DIR/frontend.log"
 INFERENCE_LOG="$LOG_DIR/inference.log"
+# The backend's default VIDEO_DIR is relative to BACKEND_DIR. Mirror that
+# resolution here so cleanup affects exactly the same files the backend writes.
+if [[ -n "${VIDEO_DIR:-}" && "${VIDEO_DIR}" = /* ]]; then
+  RUNTIME_VIDEO_DIR="$VIDEO_DIR"
+elif [[ -n "${VIDEO_DIR:-}" ]]; then
+  RUNTIME_VIDEO_DIR="$BACKEND_DIR/$VIDEO_DIR"
+else
+  RUNTIME_VIDEO_DIR="$BACKEND_DIR/uploads/videos"
+fi
 
 mkdir -p "$ROOT/.tmp" "$LOG_DIR"
 export TMPDIR="$ROOT/.tmp"
@@ -37,6 +46,22 @@ kill_port_processes() {
   fi
 }
 
+cleanup_uploaded_videos() {
+  if [[ ! -d "$RUNTIME_VIDEO_DIR" ]]; then
+    return 0
+  fi
+
+  local count
+  count="$(find "$RUNTIME_VIDEO_DIR" -type f -print | wc -l | tr -d '[:space:]')"
+  if [[ "$count" -gt 0 ]]; then
+    # VideoService writes uploaded evidence as regular files in this directory.
+    # Do not remove the directory itself: that keeps the configured storage
+    # location ready for the next runtime and avoids touching reports/heatmaps.
+    find "$RUNTIME_VIDEO_DIR" -type f -delete
+    echo "Removed $count uploaded video file(s)."
+  fi
+}
+
 cleanup() {
   echo "Stopping services..."
   if [[ -n "${backend_pid:-}" ]] && kill -0 "$backend_pid" 2>/dev/null; then
@@ -60,6 +85,7 @@ cleanup() {
   : >"${BACKEND_LOG:-$LOG_DIR/backend.log}"
   : >"${FRONTEND_LOG:-$LOG_DIR/frontend.log}"
   : >"${INFERENCE_LOG:-$LOG_DIR/inference.log}"
+  cleanup_uploaded_videos
   echo "Runtime logs reset."
 }
 
