@@ -1,7 +1,6 @@
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/DeepShieldApplication.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/client/InferenceClient.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/client/InferenceDtos.java
-/Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/config/MapperConfig.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/config/SecurityConfig.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/controller/AuditController.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/controller/AuthController.java
@@ -23,6 +22,7 @@
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/exception/GlobalExceptionHandler.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/mapper/AnalysisResultMapper.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/mapper/ArtifactMapper.java
+/Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/mapper/DefaultMappers.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/mapper/HeatmapMapper.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/mapper/UserMapper.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/main/java/com/deepshield/mapper/VideoMapper.java

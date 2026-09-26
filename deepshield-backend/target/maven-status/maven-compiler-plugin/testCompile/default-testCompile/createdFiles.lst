@@ -1,0 +1,10 @@
+com/deepshield/service/VideoServiceTest.class
+com/deepshield/repository/VideoRepositoryTest.class
+com/deepshield/DeepShieldIntegrationTest.class
+com/deepshield/service/AuditServiceTest.class
+com/deepshield/service/AuthServiceTest.class
+com/deepshield/repository/UserRepositoryTest.class
+com/deepshield/controller/AuthControllerTest.class
+com/deepshield/service/AnalysisServiceTest.class
+com/deepshield/service/DashboardServiceTest.class
+com/deepshield/controller/VideoControllerTest.class

@@ -44,18 +44,18 @@ public class AnalysisService {
             r = results.save(r);
             persistHeatmaps(r, response.heatmapImages(), response.suspiciousFrames(), response.metrics());
             if (response.artifacts() != null)
-                for (var x : response.artifacts().entrySet()) {
+                for (Map.Entry<String, Boolean> artifact : response.artifacts().entrySet()) {
                     var a = new Artifact();
                     a.setAnalysisResult(r);
                     try {
-                        a.setType(Artifact.Type.valueOf(x.getKey().replace("lighting", "LIGHTING")
+                        a.setType(Artifact.Type.valueOf(artifact.getKey().replace("lighting", "LIGHTING")
                                 .replace("blending", "FACE_BLENDING").replace("fft", "FREQUENCY")
                                 .replace("eyeBlink", "EYE_BLINK").replace("headPose", "HEAD_POSE").toUpperCase()));
                     } catch (Exception ignored) {
                         continue;
                     }
-                    a.setDetected(x.getValue());
-                    Double signal = nestedMetric(response.metrics(), "artifactScores", x.getKey());
+                    a.setDetected(artifact.getValue());
+                    Double signal = nestedMetric(response.metrics(), "artifactScores", artifact.getKey());
                     a.setConfidence(signal);
                     a.setRemarks("Deterministic visual signal from the analysed frames; dedicated artifact classifier is not trained.");
                     artifacts.save(a);

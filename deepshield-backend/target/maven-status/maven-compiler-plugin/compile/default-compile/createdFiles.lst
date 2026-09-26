@@ -10,11 +10,11 @@ com/deepshield/entity/User.class
 com/deepshield/entity/PasswordResetToken.class
 com/deepshield/report/PdfReportService.class
 com/deepshield/repository/VideoRepository.class
+com/deepshield/mapper/DefaultMappers.class
 com/deepshield/controller/DashboardController.class
 com/deepshield/entity/AnalysisResult.class
 com/deepshield/entity/AnalysisResult$Prediction.class
 com/deepshield/DeepShieldApplication.class
-com/deepshield/mapper/AnalysisResultMapperImpl.class
 com/deepshield/service/AuditService.class
 com/deepshield/dto/ApiDtos$LoginRequest.class
 com/deepshield/exception/Exceptions$AnalysisFailedException.class
@@ -25,7 +25,6 @@ com/deepshield/entity/Video$AnalysisStatus.class
 com/deepshield/config/SecurityConfig.class
 com/deepshield/dto/ApiDtos$ArtifactResponse.class
 com/deepshield/repository/RefreshTokenRepository.class
-com/deepshield/mapper/ArtifactMapperImpl.class
 com/deepshield/controller/AuthController.class
 com/deepshield/mapper/VideoMapper.class
 com/deepshield/controller/UserController.class
@@ -44,13 +43,10 @@ com/deepshield/security/RateLimitFilter.class
 com/deepshield/repository/AuditLogRepository.class
 com/deepshield/exception/Exceptions$DuplicateVideoException.class
 com/deepshield/repository/PasswordResetTokenRepository.class
-com/deepshield/config/MapperConfig.class
 com/deepshield/repository/Repositories.class
 com/deepshield/controller/VideoController.class
-com/deepshield/mapper/UserMapperImpl.class
 com/deepshield/client/InferenceClient.class
 com/deepshield/entity/User$Status.class
-com/deepshield/mapper/VideoMapperImpl.class
 com/deepshield/entity/Heatmap.class
 com/deepshield/mapper/ArtifactMapper.class
 com/deepshield/service/AuthService.class
@@ -76,6 +72,5 @@ com/deepshield/client/InferenceDtos.class
 com/deepshield/dto/ApiDtos$HeatmapResponse.class
 com/deepshield/dto/ApiDtos$VideoResponse.class
 com/deepshield/entity/Artifact.class
-com/deepshield/mapper/HeatmapMapperImpl.class
 com/deepshield/mapper/AnalysisResultMapper.class
 com/deepshield/controller/ReportController.class
