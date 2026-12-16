@@ -109,9 +109,9 @@ class VideoPipeline:
             raise ValueError("No faces detected in sampled video frames")
         cpu_frames = torch.stack(crops)
         with self.model_lock:
-            return self._analyze_crops(crops, frame_numbers, len(raw_frames), report)
+            return self._analyze_crops(cpu_frames, frame_numbers, len(raw_frames), report)
 
-    def _analyze_crops(self, crops: list[torch.Tensor], frame_numbers: list[int], frame_count: int,
+    def _analyze_crops(self, cpu_frames: torch.Tensor, frame_numbers: list[int], frame_count: int,
                        report: Callable[[int, str], None]) -> dict:
         report(45, "Computing frequency features")
         dct_by_frame = self.model.dct_energies(cpu_frames).detach().cpu()
@@ -160,7 +160,7 @@ class VideoPipeline:
                 "heatmapImages": [f"heatmaps/{request_id}/{name}" for name in names],
                 "suspiciousFrames": [frame_numbers[index] for index in selected],
                 "artifacts": {name: value >= 0.5 for name, value in artifact_scores.items()},
-                "metrics": {"framesAnalyzed": frame_count, "facesDetected": len(crops),
+                "metrics": {"framesAnalyzed": frame_count, "facesDetected": len(frame_numbers),
                             "backboneSource": self.model.spatial.source,
                             "binaryHeadSource": "dfdc-trained" if self.model.spatial.has_dfdc_head else "untrained",
                             "headsUntrained": True,
