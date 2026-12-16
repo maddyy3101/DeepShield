@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ScanFace, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { authApi } from '../api/client';
+import { getErrorMessage } from '../api/errorMessage';
 import { useAuthStore } from '../store/authStore';
 
 export default function LoginIndividual() {
@@ -23,8 +24,8 @@ export default function LoginIndividual() {
       const { token, user } = await authApi.login(loginForm);
       setAuth(user, token, 'individual');
       navigate('/individual/home');
-    } catch {
-      setError('Invalid credentials. Try any email with the mock adapter.');
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -111,9 +112,6 @@ export default function LoginIndividual() {
               >
                 {loading ? 'Signing in…' : 'Sign in'}
               </button>
-              <p className="text-xs text-text-muted text-center">
-                Mock: use any email to log in as an individual analyst.
-              </p>
             </form>
           ) : (
             <form onSubmit={handleRegister} className="space-y-4">

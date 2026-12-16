@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Download, Layers, ChevronRight, CheckCircle2, XCircle, FileText, Clock } from 'lucide-react';
+import { Download, Image, Video, Layers, ChevronRight, CheckCircle2, XCircle, FileText, Clock } from 'lucide-react';
 import { videosApi } from '../../api/client';
+import { HeatmapViewer, PhotoVerdict } from '../../components/HeatmapViewer';
+import { getErrorMessage } from '../../api/errorMessage';
+import { useApiQuery } from '../../hooks/useApiQuery';
 import type { AnalysisResponse, ArtifactResponse, VideoResponse } from '../../types/api';
 
 function ConfidenceGauge({ value, prediction }: { value: number; prediction: 'REAL' | 'FAKE' }) {
@@ -41,7 +44,7 @@ function ArtifactRow({ a }: { a: ArtifactResponse }) {
   );
 }
 
-function ReportDetail({ analysis }: { analysis: AnalysisResponse }) {
+function ReportDetail({ analysis, isPhoto }: { analysis: AnalysisResponse; isPhoto: boolean }) {
   const isFake = analysis.prediction === 'FAKE';
   const topArtifact = analysis.artifacts.filter((a) => a.detected).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))[0];
 
@@ -56,13 +59,13 @@ function ReportDetail({ analysis }: { analysis: AnalysisResponse }) {
               {analysis.prediction}
             </span>
             <h2 className="font-['Space_Grotesk'] text-2xl font-bold mb-2">
-              {isFake ? 'Manipulation detected' : 'No manipulation detected'}
+              {isPhoto ? 'Photo analysis' : isFake ? 'Manipulation detected' : 'No manipulation detected'}
             </h2>
-            <p className="text-text-muted text-sm leading-relaxed mb-4">
+            {isPhoto ? <PhotoVerdict analysis={analysis} /> : <p className="text-text-muted text-sm leading-relaxed mb-4">
               {isFake
                 ? `Multi-branch analysis found evidence of synthetic manipulation with ${Math.round(analysis.confidence * 100)}% confidence.`
                 : 'No significant manipulation artifacts detected across all analysis dimensions.'}
-            </p>
+            </p>}
             <div className="text-xs text-text-muted">
               Model: {analysis.modelVersion} · {new Date(analysis.createdAt).toLocaleString()}
             </div>
@@ -72,7 +75,7 @@ function ReportDetail({ analysis }: { analysis: AnalysisResponse }) {
       </div>
 
       {/* Manipulation attribution */}
-      {isFake && topArtifact && (
+      {!isPhoto && isFake && topArtifact && (
         <div className="p-5 rounded-2xl border border-accent-alert/40 bg-gradient-to-br from-accent-alert/10 to-bg-surface mb-5">
           <div className="flex items-center gap-2 mb-3">
             <Layers size={16} className="text-accent-alert" />
@@ -91,21 +94,27 @@ function ReportDetail({ analysis }: { analysis: AnalysisResponse }) {
         </div>
       )}
 
+      {isPhoto && (
+        <div className="p-5 mb-4 rounded-2xl bg-bg-surface border border-border-subtle">
+          <h3 className="font-['Space_Grotesk'] font-bold mb-3">Face heatmaps</h3>
+          <HeatmapViewer heatmaps={analysis.heatmaps} isPhoto />
+        </div>
+      )}
       {/* Artifacts */}
-      <div className="mb-4">
+      {!isPhoto && <div className="mb-4">
         <h3 className="font-['Space_Grotesk'] font-bold text-sm text-text-muted uppercase tracking-wider mb-3">Artifact breakdown</h3>
         <div className="space-y-2">
           {analysis.artifacts.map((a) => <ArtifactRow key={a.type} a={a} />)}
         </div>
-      </div>
+      </div>}
 
       <div className="flex gap-3 flex-wrap pt-2">
-        <a
+        {!isPhoto && <a
           href={`/app/cases/${analysis.videoId}/frames`}
           className="inline-flex items-center gap-2 px-4 py-2 bg-bg-surface border border-border-subtle text-xs font-medium text-text-primary rounded-xl hover:border-text-muted transition-colors"
         >
           Frame-by-frame <ChevronRight size={13} />
-        </a>
+        </a>}
         <button disabled className="inline-flex items-center gap-2 px-4 py-2 bg-bg-surface border border-border-subtle text-xs font-medium text-text-muted rounded-xl opacity-40 cursor-not-allowed">
           <Download size={13} /> PDF report
         </button>
@@ -114,34 +123,35 @@ function ReportDetail({ analysis }: { analysis: AnalysisResponse }) {
   );
 }
 
-const KNOWN_IDS = ['v1', 'v2', 'v4', 'v6'];
-
 export default function IndividualReports() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [videos, setVideos] = useState<VideoResponse[]>([]);
-  const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(id ?? null);
-  const [loading, setLoading] = useState(true);
-  const [analysisLoading, setAnalysisLoading] = useState(false);
-
-  useEffect(() => {
-    videosApi.list().then((v) => {
-      const completed = v.filter((vv) => vv.analysisStatus === 'COMPLETED');
-      setVideos(completed);
-      if (!selectedId && completed.length > 0) setSelectedId(completed[0].id);
-      setLoading(false);
-    });
-  }, []);
+  const fetchReports = useCallback(async () =>
+    (await videosApi.list()).filter((video) => video.analysisStatus === 'COMPLETED'), []);
+  const { data: videos, loading, error, reload } = useApiQuery(fetchReports);
+  const selectedId = id ?? videos?.[0]?.id;
+  const [detail, setDetail] = useState<{
+    id: string; analysis: AnalysisResponse | null; media: VideoResponse | null; error?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!selectedId) return;
-    setAnalysisLoading(true);
-    videosApi.getAnalysis(selectedId).then((a) => { setAnalysis(a); setAnalysisLoading(false); });
+    let active = true;
+    Promise.all([videosApi.getAnalysis(selectedId), videosApi.getById(selectedId)])
+      .then(([analysis, media]) => {
+        if (active) setDetail({ id: selectedId, analysis, media });
+      })
+      .catch((err: unknown) => {
+        if (active) setDetail({ id: selectedId, analysis: null, media: null, error: getErrorMessage(err) });
+      });
+    return () => { active = false; };
   }, [selectedId]);
 
+  const current = detail?.id === selectedId ? detail : null;
+  const analysis = current?.analysis;
+  const analysisLoading = !!selectedId && !current;
+
   const selectVideo = (vid: string) => {
-    setSelectedId(vid);
     navigate(`/individual/reports/${vid}`, { replace: true });
   };
 
@@ -154,7 +164,12 @@ export default function IndividualReports() {
 
       {loading ? (
         <div className="space-y-3">{[...Array(3)].map((_, i) => <div key={i} className="h-14 bg-bg-surface rounded-xl animate-pulse" />)}</div>
-      ) : videos.length === 0 ? (
+      ) : error ? (
+        <div role="alert" className="p-8 rounded-xl bg-bg-surface text-center text-sm text-accent-alert">
+          <p>{error}</p>
+          <button onClick={reload} className="mt-3 underline">Retry</button>
+        </div>
+      ) : !videos?.length ? (
         <div className="text-center py-24">
           <FileText size={40} className="text-text-muted mx-auto mb-4" />
           <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-2">No reports yet</h2>
@@ -170,6 +185,7 @@ export default function IndividualReports() {
             <p className="text-xs font-semibold uppercase tracking-wider text-text-muted mb-3">Past analyses</p>
             {videos.map((v) => {
               const active = v.id === selectedId;
+              const Icon = v.mediaType === 'IMAGE' ? Image : Video;
               return (
                 <button
                   key={v.id}
@@ -177,7 +193,7 @@ export default function IndividualReports() {
                   className={`w-full text-left p-4 rounded-xl border transition-colors ${active ? 'border-accent-trust bg-accent-trust/5' : 'border-border-subtle bg-bg-surface hover:bg-bg-surface-alt hover:border-text-muted'}`}
                 >
                   <div className="flex items-start gap-2">
-                    <FileText size={14} className={active ? 'text-accent-trust mt-0.5' : 'text-text-muted mt-0.5'} />
+                    <Icon size={14} className={active ? 'text-accent-trust mt-0.5' : 'text-text-muted mt-0.5'} />
                     <div>
                       <p className="text-sm font-medium text-text-primary truncate max-w-[160px]">{v.originalFileName}</p>
                       <div className="flex items-center gap-1.5 mt-1">
@@ -200,11 +216,11 @@ export default function IndividualReports() {
               </div>
             ) : analysis ? (
               <motion.div key={analysis.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
-                <ReportDetail analysis={analysis} />
+                <ReportDetail analysis={analysis} isPhoto={current?.media?.mediaType === 'IMAGE'} />
               </motion.div>
-            ) : selectedId && !KNOWN_IDS.includes(selectedId) ? (
+            ) : selectedId ? (
               <div className="p-8 rounded-2xl bg-bg-surface border border-border-subtle text-center">
-                <p className="text-text-muted text-sm">No analysis data available for this file yet.</p>
+                <p role={current?.error ? 'alert' : undefined} className="text-text-muted text-sm">{current?.error ?? 'No analysis data available for this file yet.'}</p>
               </div>
             ) : null}
           </div>

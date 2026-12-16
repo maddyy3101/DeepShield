@@ -1,18 +1,10 @@
+import { VerdictBadge } from '../../components/VerdictBadge';
+import { MediaFilename } from '../../components/MediaFilename';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { adminApi } from '../../api/client';
 import { useApiQuery } from '../../hooks/useApiQuery';
-
-const UPLOADED_BY: Record<string, string> = {
-  v1: 'Alex Morgan', v2: 'Sarah Chen', v3: 'Priya Sharma',
-  v4: 'Alex Morgan', v5: 'Sarah Chen', v6: 'James O\'Brien',
-};
-
-const VERDICTS: Record<string, { p: string; c: number }> = {
-  v1: { p: 'FAKE', c: 94.7 }, v2: { p: 'REAL', c: 88.2 },
-  v4: { p: 'FAKE', c: 73.1 }, v6: { p: 'REAL', c: 94.3 },
-};
 
 export default function AdminCases() {
   const fetchVideos = useCallback(() => adminApi.getAllVideos(), []);
@@ -20,7 +12,11 @@ export default function AdminCases() {
   const videos = videosData ?? [];
   const [filter, setFilter] = useState('ALL');
 
-  const filtered = filter === 'ALL' ? videos : videos.filter((v) => v.analysisStatus === filter);
+  const [mediaFilter, setMediaFilter] = useState('ALL');
+  const filtered = videos.filter((video) =>
+    (filter === 'ALL' || video.analysisStatus === filter) &&
+    (mediaFilter === 'ALL' || (video.mediaType ?? 'VIDEO') === mediaFilter)
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-10">
@@ -41,6 +37,19 @@ export default function AdminCases() {
         ))}
       </div>
 
+      <div className="flex gap-2 mb-5 flex-wrap" role="group" aria-label="Media type">
+        {([['ALL', 'All'], ['VIDEO', 'Video'], ['IMAGE', 'Photo']] as const).map(([value, label]) => (
+          <button
+            key={value}
+            aria-pressed={mediaFilter === value}
+            onClick={() => setMediaFilter(value)}
+            className={`text-xs px-3 py-1 rounded-lg transition-colors ${mediaFilter === value ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {error ? (
         <div className="p-8 rounded-xl bg-bg-surface border border-accent-alert/30 text-center max-w-md mx-auto my-10">
           <AlertTriangle size={32} className="text-accent-alert mx-auto mb-3" />
@@ -57,7 +66,7 @@ export default function AdminCases() {
         <table className="w-full">
           <thead>
             <tr className="border-b border-border-subtle bg-bg-surface-alt">
-              {['Filename', 'Uploaded by', 'Date', 'Status', 'Verdict', ''].map((h) => (
+              {['Filename', 'Date', 'Status', 'Verdict', ''].map((h) => (
                 <th key={h} className="px-5 py-3 text-left text-xs font-medium text-text-muted">{h}</th>
               ))}
             </tr>
@@ -66,15 +75,12 @@ export default function AdminCases() {
             {loading
               ? [...Array(4)].map((_, i) => (
                   <tr key={i} className="border-b border-border-subtle">
-                    {[...Array(6)].map((_, j) => <td key={j} className="px-5 py-4"><div className="h-3 bg-bg-surface-alt rounded animate-pulse" /></td>)}
+                    {[...Array(5)].map((_, j) => <td key={j} className="px-5 py-4"><div className="h-3 bg-bg-surface-alt rounded animate-pulse" /></td>)}
                   </tr>
                 ))
-              : filtered.map((v) => {
-                  const verdict = VERDICTS[v.id];
-                  return (
+              : filtered.map((v) => (
                     <tr key={v.id} className="border-b border-border-subtle last:border-0 bg-bg-surface hover:bg-bg-surface-alt transition-colors">
-                      <td className="px-5 py-3.5 text-sm font-medium text-text-primary max-w-[180px]"><span className="truncate block">{v.originalFileName}</span></td>
-                      <td className="px-5 py-3.5 text-sm text-text-muted">{UPLOADED_BY[v.id] ?? '—'}</td>
+                      <td className="px-5 py-3.5 text-sm font-medium text-text-primary max-w-[180px]"><MediaFilename media={v} /></td>
                       <td className="px-5 py-3.5 text-sm text-text-muted whitespace-nowrap">{new Date(v.uploadTime).toLocaleDateString()}</td>
                       <td className="px-5 py-3.5">
                         <span className={`text-xs font-medium px-2 py-0.5 rounded ${v.analysisStatus === 'COMPLETED' ? 'text-accent-trust bg-accent-trust/10' : v.analysisStatus === 'PROCESSING' ? 'text-accent-warn bg-accent-warn/10' : 'text-text-muted bg-bg-surface-alt'}`}>
@@ -82,9 +88,7 @@ export default function AdminCases() {
                         </span>
                       </td>
                       <td className="px-5 py-3.5">
-                        {verdict
-                          ? <span className={`text-xs font-bold px-2 py-0.5 rounded ${verdict.p === 'FAKE' ? 'text-accent-alert bg-accent-alert/10' : 'text-accent-trust bg-accent-trust/10'}`}>{verdict.p} {verdict.c}%</span>
-                          : <span className="text-xs text-text-muted">—</span>}
+                        <VerdictBadge videoId={v.id} status={v.analysisStatus} />
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         {v.analysisStatus === 'COMPLETED' && (
@@ -92,9 +96,11 @@ export default function AdminCases() {
                         )}
                       </td>
                     </tr>
-                  );
-                })
+                ))
             }
+            {!loading && !filtered.length && (
+              <tr><td colSpan={5} className="p-8 text-center text-sm text-text-muted">No cases match these filters.</td></tr>
+            )}
           </tbody>
         </table>
       </div>

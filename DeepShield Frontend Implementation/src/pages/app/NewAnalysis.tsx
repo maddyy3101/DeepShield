@@ -1,8 +1,10 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Video, Image, Upload, CheckCircle2 } from 'lucide-react';
 import { videosApi } from '../../api/client';
 import { getErrorMessage } from '../../api/errorMessage';
+
+import { photoValidationError, usePhotoPreview } from '../../hooks/usePhotoPreview';
 
 type Step = 'type' | 'upload' | 'analyzing';
 type MediaType = 'video' | 'photo';
@@ -27,40 +29,68 @@ export default function NewAnalysis() {
   const [analyzeIdx, setAnalyzeIdx] = useState(0);
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const photoUploadId = useRef<string | null>(null);
+  const [photoStage, setPhotoStage] = useState('');
+  const isPhoto = mediaType === 'photo';
+  const photoPreview = usePhotoPreview(isPhoto ? file : null);
 
   const accept = mediaType === 'video' ? '.mp4,.avi,.mov,.mkv,video/*' : '.jpg,.jpeg,.png,image/jpeg,image/png';
 
   const handleFile = (f: File) => {
-    setFile(f);
-    setError('');
+    const validationError = isPhoto ? photoValidationError(f) : '';
+    photoUploadId.current = null;
+    setFile(validationError ? null : f);
+    setError(validationError);
   };
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setDragOver(false);
     const f = e.dataTransfer.files[0];
     if (f) handleFile(f);
-  }, []);
+  };
+
+  const selectMedia = (type: MediaType) => {
+    if (type !== mediaType) {
+      photoUploadId.current = null;
+      setFile(null);
+      setError('');
+    }
+    setMediaType(type);
+    setStep('upload');
+  };
 
   const handleUploadAndAnalyze = async () => {
     if (!file) return;
     setStep('analyzing');
     setUploadPct(0);
+    setAnalyzeIdx(0);
+    setPhotoStage('Uploading photo…');
+    setError('');
 
     let msgIdx = 0;
     let progressPoll: number | undefined;
-    const interval = setInterval(() => {
+    const interval = isPhoto ? undefined : setInterval(() => {
       msgIdx = (msgIdx + 1) % analyzeMessages.length;
       setAnalyzeIdx(msgIdx);
     }, 1800);
 
     try {
-      const uploaded = await videosApi.upload(file, setUploadPct);
+      const uploadId = (isPhoto && photoUploadId.current) || (await videosApi.upload(file, setUploadPct)).id;
+      if (isPhoto) {
+        photoUploadId.current = uploadId;
+        setPhotoStage('Detecting faces…');
+      }
       const requestId = crypto.randomUUID();
       progressPoll = window.setInterval(async () => {
-        try { setUploadPct((await videosApi.getInferenceProgress(requestId)).percent); } catch { /* request is starting */ }
+        try {
+          const { percent, stage } = await videosApi.getInferenceProgress(requestId);
+          if (isPhoto && (percent < 30 || percent === 100)) return;
+          setUploadPct(percent);
+          if (isPhoto) setPhotoStage(`${stage}…`);
+        } catch { /* request is starting */ }
       }, 500);
-      const analysis = await videosApi.analyze(uploaded.id, requestId);
+      const analysis = await videosApi.analyze(uploadId, requestId);
       clearInterval(interval);
       if (progressPoll) clearInterval(progressPoll);
       navigate(`/app/cases/${analysis.videoId}`);
@@ -76,7 +106,7 @@ export default function NewAnalysis() {
     <div className="max-w-3xl mx-auto px-6 py-10">
       <div className="mb-8">
         <h1 className="font-['Space_Grotesk'] text-3xl font-bold mb-1">New Analysis</h1>
-        <p className="text-text-muted text-sm">Multi-branch deepfake forensics in under 30 seconds.</p>
+        <p className="text-text-muted text-sm">Upload a video or photo for deepfake analysis.</p>
       </div>
 
       {/* Step indicators */}
@@ -105,7 +135,7 @@ export default function NewAnalysis() {
             return (
               <button
                 key={t}
-                onClick={() => { setMediaType(t); setStep('upload'); }}
+                onClick={() => selectMedia(t)}
                 className={`p-8 rounded-2xl border-2 text-left transition-all hover:border-accent-alert ${selected ? 'border-accent-alert bg-accent-alert/5' : 'border-border-subtle bg-bg-surface hover:bg-bg-surface-alt'}`}
               >
                 <Icon size={32} className={selected ? 'text-accent-alert' : 'text-text-muted'} />
@@ -113,7 +143,7 @@ export default function NewAnalysis() {
                   Analyze {t === 'video' ? 'Video' : 'Photo'}
                 </h3>
                 <p className="text-sm text-text-muted">
-                  {t === 'video' ? 'MP4, AVI, MOV, MKV — temporal + spatial + frequency analysis.' : 'JPG, PNG — spatial + frequency analysis with face region focus.'}
+                  {t === 'video' ? 'MP4, AVI, MOV, MKV — temporal + spatial + frequency analysis.' : 'JPG, PNG: face-focused detector with a Grad-CAM heatmap.'}
                 </p>
               </button>
             );
@@ -123,7 +153,7 @@ export default function NewAnalysis() {
 
       {step === 'upload' && (
         <div>
-          {error && <div className="mb-4 p-3 rounded-lg bg-red-950/40 border border-accent-alert/30 text-sm text-accent-alert">{error}</div>}
+          {error && <div role="alert" className="mb-4 p-3 rounded-lg bg-red-950/40 border border-accent-alert/30 text-sm text-accent-alert">{error}</div>}
           <div
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
@@ -131,10 +161,11 @@ export default function NewAnalysis() {
             onClick={() => fileRef.current?.click()}
             className={`border-2 border-dashed rounded-2xl p-16 text-center cursor-pointer transition-colors ${dragOver ? 'border-accent-alert bg-accent-alert/5' : 'border-border-subtle bg-bg-surface hover:border-text-muted hover:bg-bg-surface-alt'}`}
           >
-            <input ref={fileRef} type="file" accept={accept} className="hidden" onChange={(e) => { if (e.target.files?.[0]) handleFile(e.target.files[0]); }} />
+            <input ref={fileRef} type="file" accept={accept} className="hidden" onChange={(e) => { if (e.target.files?.[0]) handleFile(e.target.files[0]); e.target.value = ''; }} />
             <Upload size={40} className={dragOver ? 'text-accent-alert mx-auto mb-4' : 'text-text-muted mx-auto mb-4'} />
             {file ? (
               <>
+                {photoPreview && <img src={photoPreview} alt="Selected photo" className="max-h-32 max-w-full object-contain mx-auto mb-3 rounded-lg" />}
                 <p className="font-medium text-text-primary mb-1">{file.name}</p>
                 <p className="text-sm text-text-muted">{(file.size / 1e6).toFixed(2)} MB · Click to change</p>
               </>
@@ -165,7 +196,7 @@ export default function NewAnalysis() {
               onClick={handleUploadAndAnalyze}
               className="flex-1 py-2.5 bg-accent-alert text-white font-semibold rounded-xl hover:bg-red-600 transition-colors disabled:opacity-40 text-sm"
             >
-              Upload & Analyze
+              {isPhoto && photoUploadId.current ? 'Retry analysis' : 'Upload & Analyze'}
             </button>
           </div>
         </div>
@@ -179,7 +210,7 @@ export default function NewAnalysis() {
             <div className="absolute inset-3 rounded-full border border-dashed border-border-subtle animate-spin" style={{ animationDirection: 'reverse', animationDuration: '3s' }} />
           </div>
           <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-2">Analyzing evidence…</h2>
-          <p className="text-accent-trust text-sm font-medium mb-8 h-5 transition-all">{analyzeMessages[analyzeIdx]}</p>
+          <p className="text-accent-trust text-sm font-medium mb-8 h-5 transition-all">{isPhoto ? photoStage : analyzeMessages[analyzeIdx]}</p>
           <div className="max-w-xs mx-auto">
             <div className="h-1.5 bg-bg-surface-alt rounded-full overflow-hidden">
               <div
@@ -187,7 +218,7 @@ export default function NewAnalysis() {
                 style={{ width: `${uploadPct}%` }}
               />
             </div>
-            <p className="text-xs text-text-muted mt-2">{uploadPct < 100 ? `Uploading… ${uploadPct}%` : 'Running analysis…'}</p>
+            <p className="text-xs text-text-muted mt-2">{isPhoto ? `${uploadPct}%` : uploadPct < 100 ? `Uploading… ${uploadPct}%` : 'Running analysis…'}</p>
           </div>
         </div>
       )}

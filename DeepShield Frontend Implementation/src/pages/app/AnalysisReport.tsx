@@ -1,16 +1,12 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Download, Layers, ChevronRight, CheckCircle2, XCircle, AlertCircle, RotateCcw } from 'lucide-react';
 import { videosApi, reportsApi } from '../../api/client';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { getErrorMessage } from '../../api/errorMessage';
-import type { AnalysisResponse, ArtifactResponse } from '../../types/api';
-
-const inferenceImageUrl = (path: string) => path.startsWith('http')
-  ? path
-  : `${import.meta.env.VITE_INFERENCE_URL ?? 'http://localhost:8000'}/${path.replace(/^\//, '')}`;
-const originalImageUrl = (path: string) => inferenceImageUrl(path.replace(/\.png(?=($|\?))/, '_original.png'));
+import { HeatmapViewer, PhotoVerdict } from '../../components/HeatmapViewer';
+import type { ArtifactResponse } from '../../types/api';
 
 function ConfidenceGauge({ value, prediction }: { value: number; prediction: 'REAL' | 'FAKE' }) {
   const pct = Math.round(Math.min(1, Math.max(0, value)) * 100);
@@ -85,84 +81,25 @@ function ArtifactCard({ a }: { a: ArtifactResponse }) {
   );
 }
 
-function HeatmapViewer({ heatmaps }: { heatmaps: AnalysisResponse['heatmaps'] }) {
-  const [selected, setSelected] = useState(0);
-  const [sliderX, setSliderX] = useState(50);
-  const [mode, setMode] = useState<'overlay' | 'split'>('overlay');
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  if (heatmaps.length === 0) return null;
-  const h = heatmaps[selected];
-
-  const handleSliderMove = (e: React.MouseEvent) => {
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    setSliderX(Math.max(10, Math.min(90, ((e.clientX - rect.left) / rect.width) * 100)));
-  };
-
-  return (
-    <div>
-      <div className="flex gap-2 mb-4">
-        {(['overlay', 'split'] as const).map((m) => (
-          <button key={m} onClick={() => setMode(m)} className={`text-xs px-3 py-1 rounded-lg ${mode === m ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted'}`}>
-            {m === 'overlay' ? 'Heatmap overlay' : 'Split slider'}
-          </button>
-        ))}
-      </div>
-      <div
-        ref={containerRef}
-        className="relative rounded-xl overflow-hidden aspect-video bg-bg-surface-alt cursor-ew-resize"
-        onMouseMove={mode === 'split' ? handleSliderMove : undefined}
-      >
-        {mode === 'overlay' && <img src={inferenceImageUrl(h.imagePath)} alt={`Grad-CAM heatmap for frame ${h.frameNumber}`} className="w-full h-full object-contain" />}
-        {mode === 'split' && (
-          <>
-            <img src={inferenceImageUrl(h.imagePath)} alt={`Grad-CAM heatmap for frame ${h.frameNumber}`} className="absolute inset-0 w-full h-full object-contain" />
-            <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - sliderX}% 0 0)` }}>
-              <img src={originalImageUrl(h.imagePath)} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = inferenceImageUrl(h.imagePath); }} alt={`Original face crop from frame ${h.frameNumber}`} className="w-full h-full object-contain" />
-            </div>
-            <div className="absolute top-0 bottom-0" style={{ left: `${sliderX}%`, width: 2, backgroundColor: '#E11D2E', transform: 'translateX(-50%)' }}>
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-accent-alert border-2 border-white" />
-            </div>
-          </>
-        )}
-        <div className="absolute top-3 left-3 bg-bg-base/80 backdrop-blur-sm text-xs px-2 py-1 rounded text-text-muted">
-          Frame #{h.frameNumber}
-        </div>
-      </div>
-      <p className="text-xs text-text-muted mt-2">Grad-CAM overlay generated from the face crop analysed by the DFDC classifier.</p>
-      <div className="grid grid-cols-4 gap-2 mt-4">
-        {heatmaps.map((hm, i) => (
-          <button
-            key={i}
-            onClick={() => setSelected(i)}
-            className={`rounded-lg overflow-hidden aspect-video border-2 transition-colors ${i === selected ? 'border-accent-alert' : 'border-border-subtle hover:border-text-muted'}`}
-          >
-            <img src={inferenceImageUrl(hm.imagePath)} alt={`Frame ${hm.frameNumber}`} className="w-full h-full object-cover" />
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export default function AnalysisReport() {
   const { id } = useParams();
   const fetchAnalysis = useCallback(() => {
     if (!id) return Promise.reject(new Error('Missing analysis ID'));
-    return videosApi.getAnalysis(id);
+    return Promise.all([videosApi.getAnalysis(id), videosApi.getById(id)])
+      .then(([analysis, media]) => ({ analysis, isPhoto: media?.mediaType === 'IMAGE' }));
   }, [id]);
 
-  const { data: analysis, loading, error, reload } = useApiQuery(fetchAnalysis);
+  const { data, loading, error, reload } = useApiQuery(fetchAnalysis);
+  const { analysis, isPhoto } = data ?? {};
   const [downloading, setDownloading] = useState(false);
   const [downloadErr, setDownloadErr] = useState('');
 
   const handleDownloadPdf = async () => {
-    if (!id) return;
+    if (!analysis) return;
     setDownloading(true);
     setDownloadErr('');
     try {
-      const blob = await reportsApi.downloadPdf(id);
+      const blob = await reportsApi.downloadPdf(analysis.id);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -229,13 +166,13 @@ export default function AnalysisReport() {
               {analysis.prediction}
             </div>
             <h1 className="font-['Space_Grotesk'] text-4xl font-bold mb-3">
-              {isFake ? 'Manipulation detected' : 'No manipulation detected'}
+              {isPhoto ? 'Photo analysis' : isFake ? 'Manipulation detected' : 'No manipulation detected'}
             </h1>
-            <p className="text-text-muted text-sm mb-6 leading-relaxed">
+            {isPhoto ? <PhotoVerdict analysis={analysis} /> : <p className="text-text-muted text-sm mb-6 leading-relaxed">
               {isFake
                 ? `DeepShield's multi-branch analysis found evidence of synthetic manipulation with ${Math.round(analysis.confidence * 100)}% confidence across spatial, frequency, and temporal dimensions.`
                 : `No significant manipulation artifacts detected. The media appears authentic across all analysis dimensions.`}
-            </p>
+            </p>}
             <div className="flex flex-wrap gap-4 text-sm">
               <div><span className="text-text-muted">Model</span><br /><span className="font-medium">{analysis.modelVersion}</span></div>
               <div><span className="text-text-muted">Processing time</span><br /><span className="font-medium">{analysis.processingTime ? `${(analysis.processingTime / 1000).toFixed(1)}s` : '—'}</span></div>
@@ -249,7 +186,7 @@ export default function AnalysisReport() {
       </div>
 
       {/* Manipulation attribution — prominent */}
-      {isFake && topArtifact && (
+      {!isPhoto && isFake && topArtifact && (
         <div className="p-6 rounded-2xl border border-accent-alert/40 bg-gradient-to-br from-accent-alert/10 to-bg-surface mb-6">
           <div className="flex items-center gap-2 mb-3">
             <Layers size={18} className="text-accent-alert" />
@@ -274,31 +211,31 @@ export default function AnalysisReport() {
       )}
 
       {/* Artifact breakdown */}
-      <div className="mb-8">
+      {!isPhoto && <div className="mb-8">
         <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-4">Artifact breakdown</h2>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {analysis.artifacts.map((a) => <ArtifactCard key={a.type} a={a} />)}
         </div>
-      </div>
+      </div>}
 
       {/* Heatmaps */}
-      {analysis.heatmaps.length > 0 && (
+      {(isPhoto || analysis.heatmaps.length > 0) && (
         <div className="mb-8">
-          <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-4">Suspicious frame heatmaps</h2>
+          <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-4">{isPhoto ? 'Face heatmaps' : 'Suspicious frame heatmaps'}</h2>
           <div className="p-6 rounded-2xl bg-bg-surface border border-border-subtle">
-            <HeatmapViewer heatmaps={analysis.heatmaps} />
+            <HeatmapViewer key={analysis.id} heatmaps={analysis.heatmaps} isPhoto={isPhoto} />
           </div>
         </div>
       )}
 
       {/* Actions */}
       <div className="flex gap-3 flex-wrap flex-col sm:flex-row sm:items-center">
-        <Link
+        {!isPhoto && <Link
           to={`/app/cases/${id}/frames`}
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-bg-surface border border-border-subtle text-sm font-medium text-text-primary rounded-xl hover:border-text-muted transition-colors"
         >
           Frame-by-frame analysis <ChevronRight size={15} />
-        </Link>
+        </Link>}
         <button
           onClick={handleDownloadPdf}
           disabled={downloading}

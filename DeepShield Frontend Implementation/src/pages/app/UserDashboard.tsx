@@ -1,3 +1,4 @@
+import { MediaFilename } from '../../components/MediaFilename';
 import { useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { PlusCircle, TrendingUp, Clock, CheckCircle2, AlertTriangle, RotateCcw } from 'lucide-react';
@@ -70,7 +71,7 @@ export default function UserDashboard() {
               <div className="p-8 rounded-2xl bg-bg-surface border border-border-subtle border-dashed flex flex-col sm:flex-row items-center gap-6 justify-between">
                 <div>
                   <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-2">Run a new analysis</h2>
-                  <p className="text-text-muted text-sm max-w-sm">Upload video or photo evidence for multi-branch deepfake analysis. Results typically available in under 30 seconds.</p>
+                  <p className="text-text-muted text-sm max-w-sm">Upload video or photo evidence and review the analysis report.</p>
                 </div>
                 <Link
                   to="/app/new-analysis"
@@ -104,7 +105,7 @@ export default function UserDashboard() {
                             {v.analysisStatus === 'PENDING' || v.analysisStatus === 'PROCESSING'
                               ? <Clock size={14} className="text-accent-warn" />
                               : <AlertTriangle size={14} className="text-text-muted" />}
-                            <span className="text-sm font-medium text-text-primary truncate max-w-[200px]">{v.originalFileName}</span>
+                            <MediaFilename media={v} />
                           </div>
                         </td>
                         <td className="px-5 py-3.5 text-sm text-text-muted whitespace-nowrap">

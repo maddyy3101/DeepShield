@@ -31,6 +31,7 @@ export interface UserResponse {
 }
 
 export interface VideoResponse {
+  mediaType?: 'VIDEO' | 'IMAGE';
   id: string;
   videoName: string;
   originalFileName: string;

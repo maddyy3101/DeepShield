@@ -1,17 +1,17 @@
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, type Variants } from 'framer-motion';
 import { Upload, GitBranch, Eye, Fingerprint, FileCheck, ChevronRight } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 
 const roadmapSteps = [
   { icon: Upload, label: 'Upload Evidence', desc: 'Submit video or photo evidence through an encrypted, chain-of-custody-preserving upload channel.' },
-  { icon: GitBranch, label: 'Multi-Branch Analysis', desc: 'Parallel spatial, frequency/DCT, and temporal forensics run simultaneously across your media.' },
-  { icon: Eye, label: 'Explainability Layer', desc: 'Grad-CAM heatmaps reveal exactly which pixels triggered the detection — no black-box verdict.' },
-  { icon: Fingerprint, label: 'Manipulation Attribution', desc: 'Identifies the specific GAN architecture or face-swap technique used, enabling source attribution.' },
-  { icon: FileCheck, label: 'Verdict & Report', desc: 'Structured analysis with confidence intervals and artifact evidence — ready for review.' },
+  { icon: GitBranch, label: 'Deepfake Analysis', desc: 'Photos use a face-focused classifier. Videos also include frequency and temporal analysis.' },
+  { icon: Eye, label: 'Explainability Layer', desc: 'Grad-CAM heatmaps highlight areas of each face crop that contributed to the classifier score.' },
+  { icon: Fingerprint, label: 'Video Artifact Signals', desc: 'Video reports include visual signals from the sampled frames.' },
+  { icon: FileCheck, label: 'Verdict & Report', desc: 'Review the model verdict, confidence and heatmaps in a report.' },
 ];
 
-const fadeUp = {
+const fadeUp: Variants = {
   hidden: { opacity: 0, y: 24 },
   visible: (i: number) => ({ opacity: 1, y: 0, transition: { delay: i * 0.1, duration: 0.45, ease: 'easeOut' } }),
 };
@@ -73,7 +73,7 @@ export default function IndividualHome() {
       >
         <div>
           <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-1">Ready to analyze media?</h2>
-          <p className="text-text-muted text-sm">Upload a video or photo and get a full forensic breakdown in seconds.</p>
+          <p className="text-text-muted text-sm">Upload a video or photo and review the verdict and heatmaps.</p>
         </div>
         <Link
           to="/individual/analysis"

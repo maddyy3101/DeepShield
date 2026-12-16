@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, Navigate } from 'react-router-dom';
 import { ArrowLeft, AlertTriangle, RotateCcw } from 'lucide-react';
 import { videosApi } from '../../api/client';
 import { useApiQuery } from '../../hooks/useApiQuery';
-import type { AnalysisResponse, HeatmapResponse } from '../../types/api';
+import type { HeatmapResponse } from '../../types/api';
 
 const inferenceImageUrl = (path: string) => path.startsWith('http')
   ? path
@@ -25,11 +25,15 @@ function originalPath(path: string) {
 
 export default function FrameAnalysis() {
   const { id } = useParams();
-  const fetchAnalysis = useCallback(() => {
-    if (!id) return Promise.reject(new Error('Missing analysis ID'));
-    return videosApi.getAnalysis(id);
+  const fetchAnalysis = useCallback(async () => {
+    if (!id) throw new Error('Missing analysis ID');
+    const media = await videosApi.getById(id);
+    return media?.mediaType === 'IMAGE'
+      ? { id, isPhoto: true, analysis: null }
+      : { id, isPhoto: false, analysis: await videosApi.getAnalysis(id) };
   }, [id]);
-  const { data: analysis, loading, error, reload } = useApiQuery(fetchAnalysis);
+  const { data, loading, error, reload } = useApiQuery(fetchAnalysis);
+  const analysis = data?.id === id ? data?.analysis : null;
   const [selected, setSelected] = useState(0);
   const [viewMode, setViewMode] = useState<'original' | 'heatmap' | 'split'>('original');
 
@@ -39,12 +43,14 @@ export default function FrameAnalysis() {
   const score = frame ? frameScore(frame) : null;
   const suspicious = score != null && score >= 0.5;
   const signalRows = (analysis?.artifacts ?? []).map((artifact) => ({
-    label: artifact.type.replaceAll('_', ' '), value: artifact.confidence,
+    label: artifact.type.replace(/_/g, ' '), value: artifact.confidence,
   }));
   const showOriginalFallback = (event: React.SyntheticEvent<HTMLImageElement>) => {
     event.currentTarget.onerror = null;
     event.currentTarget.src = inferenceImageUrl(frame!.imagePath);
   };
+
+  if (data?.id === id && data?.isPhoto) return <Navigate to={`/app/cases/${id}`} replace />;
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-10">

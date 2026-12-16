@@ -1,38 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { VerdictBadge } from '../../components/VerdictBadge';
+import { MediaFilename } from '../../components/MediaFilename';
+import { useCallback, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Filter, AlertTriangle, AlertCircle, RotateCcw } from 'lucide-react';
 import { videosApi } from '../../api/client';
-import { useAuthStore } from '../../store/authStore';
 import { useApiQuery } from '../../hooks/useApiQuery';
-import type { VideoResponse, AnalysisResponse } from '../../types/api';
+import type { VideoResponse } from '../../types/api';
 
 function StatusBadge({ s }: { s: VideoResponse['analysisStatus'] }) {
   const map = { PENDING: 'text-text-muted bg-bg-surface-alt', PROCESSING: 'text-accent-warn bg-accent-warn/10', COMPLETED: 'text-accent-trust bg-accent-trust/10', FAILED: 'text-accent-alert bg-accent-alert/10' };
   return <span className={`text-xs font-medium px-2 py-0.5 rounded ${map[s]}`}>{s}</span>;
 }
 
-function VerdictBadge({ videoId, status }: { videoId: string; status: VideoResponse['analysisStatus'] }) {
-  const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
-
-  useEffect(() => {
-    if (status === 'COMPLETED') {
-      videosApi.getAnalysis(videoId).then(setAnalysis).catch(() => {});
-    }
-  }, [videoId, status]);
-
-  if (status !== 'COMPLETED' || !analysis) {
-    return <span className="text-xs text-text-muted">—</span>;
-  }
-
-  return (
-    <span className={`text-xs font-bold px-2 py-0.5 rounded ${analysis.prediction === 'FAKE' ? 'text-accent-alert bg-accent-alert/10' : 'text-accent-trust bg-accent-trust/10'}`}>
-      {analysis.prediction} {(analysis.confidence * 100).toFixed(1)}%
-    </span>
-  );
-}
-
 export default function Cases() {
-  const { user } = useAuthStore();
   const location = useLocation();
   const notice = (location.state as { notice?: string } | null)?.notice;
 
@@ -41,7 +21,11 @@ export default function Cases() {
   const videos = videosData ?? [];
   const [statusFilter, setStatusFilter] = useState('ALL');
 
-  const filtered = statusFilter === 'ALL' ? videos : videos.filter((v) => v.analysisStatus === statusFilter);
+  const [mediaFilter, setMediaFilter] = useState('ALL');
+  const filtered = videos.filter((video) =>
+    (statusFilter === 'ALL' || video.analysisStatus === statusFilter) &&
+    (mediaFilter === 'ALL' || (video.mediaType ?? 'VIDEO') === mediaFilter)
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-10">
@@ -72,6 +56,19 @@ export default function Cases() {
             className={`text-xs px-3 py-1 rounded-lg transition-colors ${statusFilter === f ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}
           >
             {f}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex gap-2 mb-5 flex-wrap" role="group" aria-label="Media type">
+        {([['ALL', 'All'], ['VIDEO', 'Video'], ['IMAGE', 'Photo']] as const).map(([value, label]) => (
+          <button
+            key={value}
+            aria-pressed={mediaFilter === value}
+            onClick={() => setMediaFilter(value)}
+            className={`text-xs px-3 py-1 rounded-lg transition-colors ${mediaFilter === value ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}
+          >
+            {label}
           </button>
         ))}
       </div>
@@ -107,7 +104,7 @@ export default function Cases() {
                 : filtered.map((v) => (
                     <tr key={v.id} className="border-b border-border-subtle last:border-0 bg-bg-surface hover:bg-bg-surface-alt transition-colors">
                       <td className="px-5 py-3.5 text-sm font-medium text-text-primary max-w-[220px]">
-                        <span className="truncate block">{v.originalFileName}</span>
+                        <MediaFilename media={v} />
                       </td>
                       <td className="px-5 py-3.5 text-sm text-text-muted whitespace-nowrap">{new Date(v.uploadTime).toLocaleDateString()}</td>
                       <td className="px-5 py-3.5 text-sm text-text-muted">{(v.fileSize / 1e6).toFixed(1)} MB</td>
