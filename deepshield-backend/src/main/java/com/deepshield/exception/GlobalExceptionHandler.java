@@ -3,6 +3,7 @@ package com.deepshield.exception;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.time.*;
@@ -40,6 +41,12 @@ public class GlobalExceptionHandler {
     Map<String, Object> validation(MethodArgumentNotValidException e) {
         return body(e.getBindingResult().getFieldErrors().stream().findFirst()
                 .map(x -> x.getField() + ": " + x.getDefaultMessage()).orElse("Validation failed"));
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    Map<String, Object> missingEndpoint() {
+        return body("API endpoint not found");
     }
 
     @ExceptionHandler(Exception.class)

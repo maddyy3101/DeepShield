@@ -59,4 +59,10 @@ class VideoControllerTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.message").value("No face detected in the image"));
     }
+    @Test
+    void unknownApiRouteReturnsNotFound() throws Exception {
+        mockMvc.perform(post("/api/videos/{id}/analysis/missing-route", UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("API endpoint not found"));
+    }
 }

@@ -1,4 +1,5 @@
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/test/java/com/deepshield/DeepShieldIntegrationTest.java
+/Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/test/java/com/deepshield/client/InferenceClientTest.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/test/java/com/deepshield/controller/AuthControllerTest.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/test/java/com/deepshield/controller/VideoControllerTest.java
 /Users/maddy/Documents/DeepShield/Source Files/deepshield-backend/src/test/java/com/deepshield/repository/UserRepositoryTest.java

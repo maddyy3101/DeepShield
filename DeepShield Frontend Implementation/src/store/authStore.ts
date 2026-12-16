@@ -11,15 +11,39 @@ interface AuthState {
   userType: UserType | null;
   setAuth: (user: UserResponse, tokens: TokenResponse, userType: UserType) => void;
   logout: () => void;
-  hydrate: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+const signedOut = {
   user: null,
   accessToken: null,
   refreshToken: null,
   isAuthenticated: false,
   userType: null,
+};
+
+function readSession() {
+  try {
+    const accessToken = sessionStorage.getItem('accessToken');
+    const savedUser = sessionStorage.getItem('user');
+    if (!accessToken || !savedUser) return signedOut;
+
+    const user = JSON.parse(savedUser) as UserResponse | null;
+    if (!user) return signedOut;
+
+    return {
+      user,
+      accessToken,
+      refreshToken: sessionStorage.getItem('refreshToken'),
+      isAuthenticated: true,
+      userType: sessionStorage.getItem('userType') as UserType | null,
+    };
+  } catch {
+    return signedOut;
+  }
+}
+
+export const useAuthStore = create<AuthState>((set) => ({
+  ...readSession(),
 
   setAuth: (user, tokens, userType) => {
     sessionStorage.setItem('accessToken', tokens.accessToken);
@@ -31,20 +55,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: () => {
     sessionStorage.clear();
-    set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false, userType: null });
-  },
-
-  hydrate: () => {
-    const token = sessionStorage.getItem('accessToken');
-    const userStr = sessionStorage.getItem('user');
-    const userType = sessionStorage.getItem('userType') as UserType | null;
-    if (token && userStr) {
-      try {
-        const user = JSON.parse(userStr) as UserResponse;
-        set({ user, accessToken: token, refreshToken: sessionStorage.getItem('refreshToken'), isAuthenticated: true, userType });
-      } catch {
-        sessionStorage.clear();
-      }
-    }
+    set(signedOut);
   },
 }));

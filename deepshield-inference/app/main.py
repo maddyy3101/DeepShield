@@ -96,6 +96,39 @@ async def analyze(videoFile: UploadFile = File(...), x_inference_request_id: str
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
+@asynccontextmanager
+async def validated_photo(upload: UploadFile):
+    if upload.size is not None and upload.size > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "Image exceeds 50 MB")
+    signature = await upload.read(8)
+    if not signature.startswith(b"\xff\xd8\xff") and signature != b"\x89PNG\r\n\x1a\n":
+        raise HTTPException(415, "Only JPG and PNG images are supported")
+
+    with tempfile.TemporaryDirectory(prefix="deepshield-photo-") as directory:
+        path = Path(directory) / "image"
+        size = len(signature)
+        with path.open("wb") as destination:
+            destination.write(signature)
+            while chunk := await upload.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_IMAGE_BYTES:
+                    raise HTTPException(413, "Image exceeds 50 MB")
+                destination.write(chunk)
+        yield path
+
+
+@app.post("/api/image-metrics")
+async def measure_photo(imageFile: UploadFile = File(...)) -> dict[str, dict[str, float]]:
+    try:
+        async with validated_photo(imageFile) as path:
+            scores = await run_in_threadpool(app.state.image_pipeline.measure_photo, path)
+            return {"artifactScores": scores}
+    except PhotoError as error:
+        raise HTTPException(error.status_code, str(error)) from error
+    finally:
+        await imageFile.close()
+
+
 @app.post("/api/analyze-image", response_model=ImageAnalysisResponse)
 async def analyze_image(imageFile: UploadFile = File(...),
                         x_inference_request_id: str | None = Header(default=None)) -> dict:
@@ -106,22 +139,7 @@ async def analyze_image(imageFile: UploadFile = File(...),
 
     report(1, "Receiving upload")
     try:
-        if imageFile.size is not None and imageFile.size > MAX_IMAGE_BYTES:
-            raise HTTPException(413, "Image exceeds 50 MB")
-        signature = await imageFile.read(8)
-        if not signature.startswith(b"\xff\xd8\xff") and signature != b"\x89PNG\r\n\x1a\n":
-            raise HTTPException(415, "Only JPG and PNG images are supported")
-
-        with tempfile.TemporaryDirectory(prefix="deepshield-photo-") as directory:
-            path = Path(directory) / "image"
-            size = len(signature)
-            with path.open("wb") as destination:
-                destination.write(signature)
-                while chunk := await imageFile.read(1024 * 1024):
-                    size += len(chunk)
-                    if size > MAX_IMAGE_BYTES:
-                        raise HTTPException(413, "Image exceeds 50 MB")
-                    destination.write(chunk)
+        async with validated_photo(imageFile) as path:
             result = await run_in_threadpool(app.state.image_pipeline.analyze_image, path, report)
 
         report(100, "Complete")

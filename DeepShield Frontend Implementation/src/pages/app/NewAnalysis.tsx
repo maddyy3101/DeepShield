@@ -206,8 +206,8 @@ export default function NewAnalysis() {
         <div className="text-center py-16">
           <div className="relative w-20 h-20 mx-auto mb-8">
             <div className="absolute inset-0 rounded-full border-2 border-border-subtle" />
-            <div className="absolute inset-0 rounded-full border-2 border-t-accent-alert animate-spin" />
-            <div className="absolute inset-3 rounded-full border border-dashed border-border-subtle animate-spin" style={{ animationDirection: 'reverse', animationDuration: '3s' }} />
+            <div className="absolute inset-0 rounded-full border-2 border-t-accent-alert motion-safe:animate-spin" />
+            <div className="absolute inset-3 rounded-full border border-dashed border-border-subtle motion-safe:animate-spin" style={{ animationDirection: 'reverse', animationDuration: '3s' }} />
           </div>
           <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-2">Analyzing evidence…</h2>
           <p className="text-accent-trust text-sm font-medium mb-8 h-5 transition-all">{isPhoto ? photoStage : analyzeMessages[analyzeIdx]}</p>

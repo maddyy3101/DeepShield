@@ -136,7 +136,12 @@ else
 fi
 
 if command -v mvn >/dev/null 2>&1; then
-  backend_runner="mvn spring-boot:run"
+  # Compile into a fresh runtime directory so the launcher cannot reuse stale IDE bytecode.
+  if ! backend_build_dir="$(mktemp -d "$ROOT/.tmp/backend-build.XXXXXXXX")"; then
+    echo "Error: could not create the backend build directory."
+    exit 1
+  fi
+  printf -v backend_runner 'mvn -Ddeepshield.build.directory=%q spring-boot:run' "$backend_build_dir"
 elif command -v docker-compose >/dev/null 2>&1; then
   backend_runner="docker-compose up --build"
 elif command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then

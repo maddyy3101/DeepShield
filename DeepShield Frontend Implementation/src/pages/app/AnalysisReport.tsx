@@ -5,6 +5,7 @@ import { Download, Layers, ChevronRight, CheckCircle2, XCircle, AlertCircle, Rot
 import { videosApi, reportsApi } from '../../api/client';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { getErrorMessage } from '../../api/errorMessage';
+import { PhotoMetrics } from '../../components/PhotoMetrics';
 import { HeatmapViewer, PhotoVerdict } from '../../components/HeatmapViewer';
 import type { ArtifactResponse } from '../../types/api';
 
@@ -209,6 +210,8 @@ export default function AnalysisReport() {
           </div>
         </div>
       )}
+
+      {isPhoto && <PhotoMetrics key={analysis.id} videoId={analysis.videoId} artifacts={analysis.artifacts} heatmaps={analysis.heatmaps} />}
 
       {/* Artifact breakdown */}
       {!isPhoto && <div className="mb-8">

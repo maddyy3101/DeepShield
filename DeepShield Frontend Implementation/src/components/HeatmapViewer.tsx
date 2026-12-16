@@ -1,10 +1,6 @@
 import { useRef, useState } from 'react';
 import type { AnalysisResponse } from '../types/api';
-
-const inferenceImageUrl = (path: string) => path.startsWith('http')
-  ? path
-  : `${import.meta.env.VITE_INFERENCE_URL ?? 'http://localhost:8000'}/${path.replace(/^\//, '')}`;
-const originalImageUrl = (path: string) => inferenceImageUrl(path.replace(/\.png(?=($|\?))/, '_original.png'));
+import { inferenceImageUrl, originalImageUrl } from '../api/heatmapImages';
 
 export function HeatmapViewer({ heatmaps, isPhoto = false }: { isPhoto?: boolean; heatmaps: AnalysisResponse['heatmaps'] }) {
   const [selected, setSelected] = useState(0);
