@@ -187,7 +187,56 @@ The frequency, temporal, and named artifact branches are not trained classifiers
 
 There is no mock-analysis fallback in the backend. If inference is unavailable or cannot decode a file, the analysis request fails and the backend logs the underlying exception.
 
-Supported upload extensions are `.mp4`, `.avi`, `.mov`, and `.mkv`. The default maximum upload size is 2 GB.
+Video uploads support `.mp4`, `.avi`, `.mov`, and `.mkv` with a default 2 GB limit. Photo uploads support JPG (`.jpg`, `.jpeg`) and PNG (`.png`) up to 50 MB and 50 megapixels.
+
+### Photo detection
+
+Upload photos through the existing backend route `POST /api/videos/upload` using multipart field `file`. The upload and media responses include `mediaType` (`IMAGE` or `VIDEO`). The backend sends images to inference at `POST /api/analyze-image` using multipart field `imageFile`. Its response carries the verdict, confidence, per-face fake probabilities and Grad-CAM image paths. `GET /health` exposes `dfdcHeadLoaded` so callers can confirm the trained head is available.
+
+Photo detection uses the pretrained DFDC face classifier and Grad-CAM. The highest face score determines the verdict across up to five eligible faces, ordered by face size. Photos omit video artifact signals.
+
+| Inference setting | Default | Purpose |
+| --- | --- | --- |
+| `IMAGE_FAKE_THRESHOLD` | `0.5` | Minimum fake probability for a FAKE verdict |
+| `IMAGE_INPUT_SIZE` | `224` | Width and height of the classifier's face input |
+| `MIN_FACE_PX` | `48` | Minimum short side of a detected face, in original image pixels |
+
+Run the inference tests in the Python 3.11 virtual environment, and run the backend and frontend checks from their project directories.
+
+```bash
+# deepshield-inference/
+python -m pip install -r requirements-dev.txt
+python -m pytest
+
+# deepshield-backend/
+mvn -q test
+
+# DeepShield Frontend Implementation/
+VITE_USE_MOCK_API=false npm run build
+npx tsc --noEmit
+```
+
+### Evaluating photo detection
+
+Place labeled photos in the ignored `deepshield-inference/eval_images/` directory.
+
+```text
+eval_images/
+  real/
+  manipulated/
+  generated/
+```
+
+From `deepshield-inference/`, run the evaluator with the same DFDC checkpoint used by the service. It writes per-file scores and skipped-file reasons to CSV and prints metrics for scored photos and the number of skipped photos.
+
+```bash
+for size in 224 380; do
+  for threshold in 0.3 0.5 0.7; do
+    IMAGE_INPUT_SIZE="$size" IMAGE_FAKE_THRESHOLD="$threshold" \
+      python scripts/eval_images.py eval_images --output "eval_images/results-${size}-${threshold}.csv"
+  done
+done
+```
 
 ### Inference internals
 
@@ -272,8 +321,8 @@ All protected endpoints require `Authorization: Bearer <access-token>`.
 | PUT | `/api/users/me` | Update profile |
 | PUT | `/api/users/change-password` | Change password |
 | POST | `/api/videos/upload` | Upload evidence (`file` multipart field) |
-| GET | `/api/videos` | List the current user's videos |
-| GET | `/api/videos/{id}` | Get video metadata |
+| GET | `/api/videos` | List the current user's video and photo evidence |
+| GET | `/api/videos/{id}` | Get evidence metadata, including `mediaType` |
 | POST | `/api/videos/{id}/analyze` | Run real inference; accepts `X-Inference-Request-Id` |
 | GET | `/api/videos/{id}/analysis` | Retrieve the saved analysis |
 | DELETE | `/api/videos/{id}` | Delete a video |
@@ -288,7 +337,9 @@ The inference service exposes:
 |---|---|---|
 | GET | `/health` | Model/service health |
 | GET | `/api/progress/{requestId}` | Analysis progress |
-| POST | `/api/analyze` | Multipart inference (`videoFile` field) |
+| POST | `/api/analyze` | Video inference (`videoFile` multipart field) |
+| POST | `/api/analyze-image` | Photo inference (`imageFile` multipart field) |
+| GET | `/health` | Model version and `dfdcHeadLoaded` |
 | GET | `/heatmaps/{requestId}/{file}` | Generated overlay/original image |
 
 ### Example API sequence
