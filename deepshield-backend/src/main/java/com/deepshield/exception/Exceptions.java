@@ -16,6 +16,12 @@ public final class Exceptions {
         }
     }
 
+    public static class MediaNotAnalysableException extends RuntimeException {
+        public MediaNotAnalysableException(String message) {
+            super(message);
+        }
+    }
+
     public static class DuplicateVideoException extends RuntimeException {
         public DuplicateVideoException() {
             super("An identical video was already uploaded");

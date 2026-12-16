@@ -1,6 +1,7 @@
 package com.deepshield.report;
 
 import com.deepshield.dto.ApiDtos.AnalysisResponse;
+import com.deepshield.entity.Video.MediaType;
 import com.deepshield.service.*;
 import com.lowagie.text.*;
 import com.lowagie.text.pdf.*;
@@ -27,7 +28,7 @@ public class PdfReportService {
             d.open();
             d.add(new Paragraph("DEEPSHIELD", FontFactory.getFont(FontFactory.HELVETICA_BOLD, 20)));
             d.add(new Paragraph("AI/ML-Based Face-Swap Deepfake Investigation Report\n\n"));
-            d.add(new Paragraph("Video: " + v.getOriginalFileName()));
+            d.add(new Paragraph((v.getMediaType() == MediaType.IMAGE ? "Photo: " : "Video: ") + v.getOriginalFileName()));
             d.add(new Paragraph("SHA-256: " + v.getFileHash()));
             d.add(new Paragraph("Verdict: " + a.prediction() + " | Confidence: " + a.confidence() + "%"));
             d.add(new Paragraph("Analysis time: " + a.processingTime() + " ms\n\nArtifacts"));

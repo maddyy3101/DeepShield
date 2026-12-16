@@ -35,6 +35,14 @@ public class Video {
     @JoinColumn(name = "uploaded_by", nullable = false)
     private User uploadedBy;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "media_type", nullable = false, length = 10)
+    private MediaType mediaType = MediaType.VIDEO;
+
+    public enum MediaType {
+        VIDEO, IMAGE
+    }
+
     public enum Status {
         UPLOADED, DELETED
     }

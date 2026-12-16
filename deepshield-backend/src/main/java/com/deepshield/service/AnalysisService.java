@@ -33,7 +33,10 @@ public class AnalysisService {
         v.setAnalysisStatus(Video.AnalysisStatus.PROCESSING);
         long start = System.currentTimeMillis();
         try {
-            InferenceDtos.Response response = client.analyze(Paths.get(v.getFilePath()), requestId);
+            Path file = Paths.get(v.getFilePath());
+            InferenceDtos.Response response = v.getMediaType() == Video.MediaType.IMAGE
+                    ? client.analyzeImage(file, requestId)
+                    : client.analyze(file, requestId);
             var r = new AnalysisResult();
             r.setVideo(v);
             r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));

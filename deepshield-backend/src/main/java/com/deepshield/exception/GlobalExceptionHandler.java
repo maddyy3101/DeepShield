@@ -23,6 +23,12 @@ public class GlobalExceptionHandler {
         return body(e.getMessage());
     }
 
+    @ExceptionHandler(Exceptions.MediaNotAnalysableException.class)
+    @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+    Map<String, Object> mediaNotAnalysable(Exception e) {
+        return body(e.getMessage());
+    }
+
     @ExceptionHandler(Exceptions.AnalysisFailedException.class)
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     Map<String, Object> analysisUnavailable(Exception e) {

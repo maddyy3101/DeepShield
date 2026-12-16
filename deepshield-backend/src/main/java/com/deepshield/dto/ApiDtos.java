@@ -43,7 +43,7 @@ public final class ApiDtos {
     }
 
     public record VideoResponse(UUID id, String videoName, String originalFileName, long fileSize, String fileHash,
-            String status, String analysisStatus, Instant uploadTime) {
+            String status, String analysisStatus, Instant uploadTime, String mediaType) {
     }
 
     public record ArtifactResponse(String type, boolean detected, Double confidence, String remarks) {

@@ -28,7 +28,7 @@ public class DefaultMappers {
     VideoMapper videoMapper() {
         return video -> video == null ? null : new VideoResponse(video.getId(), video.getVideoName(),
                 video.getOriginalFileName(), video.getFileSize(), video.getFileHash(), video.getStatus().name(),
-                video.getAnalysisStatus().name(), video.getUploadTime());
+                video.getAnalysisStatus().name(), video.getUploadTime(), video.getMediaType().name());
     }
 
     @Bean
