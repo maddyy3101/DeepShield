@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .image_pipeline import MAX_IMAGE_BYTES, ImagePipeline, PhotoError
 from .pipeline import MODEL_VERSION, VideoPipeline
 
 logging.basicConfig(level=logging.INFO)
@@ -42,10 +43,15 @@ class AnalysisResponse(BaseModel):
     modelVersion: str
 
 
+class ImageAnalysisResponse(AnalysisResponse):
+    artifacts: dict[str, bool]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     HEATMAPS.mkdir(parents=True, exist_ok=True)
     app.state.pipeline = VideoPipeline(WEIGHTS, HEATMAPS)
+    app.state.image_pipeline = ImagePipeline(app.state.pipeline)
     app.state.progress = {}
     yield
 
@@ -56,8 +62,9 @@ app.mount("/heatmaps", StaticFiles(directory=HEATMAPS), name="heatmaps")
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok", "modelVersion": MODEL_VERSION}
+def health() -> dict[str, str | bool]:
+    return {"status": "ok", "modelVersion": MODEL_VERSION,
+            "dfdcHeadLoaded": app.state.pipeline.model.spatial.has_dfdc_head}
 
 @app.get("/api/progress/{request_id}")
 def progress(request_id: str) -> dict:
@@ -87,3 +94,47 @@ async def analyze(videoFile: UploadFile = File(...), x_inference_request_id: str
     finally:
         await videoFile.close()
         shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+@app.post("/api/analyze-image", response_model=ImageAnalysisResponse)
+async def analyze_image(imageFile: UploadFile = File(...),
+                        x_inference_request_id: str | None = Header(default=None)) -> dict:
+    request_id = x_inference_request_id or str(time.time_ns())
+
+    def report(percent: int, stage: str) -> None:
+        app.state.progress[request_id] = {"percent": percent, "stage": stage}
+
+    report(1, "Receiving upload")
+    try:
+        if imageFile.size is not None and imageFile.size > MAX_IMAGE_BYTES:
+            raise HTTPException(413, "Image exceeds 50 MB")
+        signature = await imageFile.read(8)
+        if not signature.startswith(b"\xff\xd8\xff") and signature != b"\x89PNG\r\n\x1a\n":
+            raise HTTPException(415, "Only JPG and PNG images are supported")
+
+        with tempfile.TemporaryDirectory(prefix="deepshield-photo-") as directory:
+            path = Path(directory) / "image"
+            size = len(signature)
+            with path.open("wb") as destination:
+                destination.write(signature)
+                while chunk := await imageFile.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > MAX_IMAGE_BYTES:
+                        raise HTTPException(413, "Image exceeds 50 MB")
+                    destination.write(chunk)
+            result = await run_in_threadpool(app.state.image_pipeline.analyze_image, path, report)
+
+        report(100, "Complete")
+        return result
+    except (PhotoError, HTTPException) as error:
+        app.state.progress[request_id] = {"percent": 100, "stage": "Failed", "failed": True}
+        LOGGER.info("Photo request %s rejected: %s", request_id, error)
+        if isinstance(error, PhotoError):
+            raise HTTPException(error.status_code, str(error)) from error
+        raise
+    except Exception:
+        app.state.progress[request_id] = {"percent": 100, "stage": "Failed", "failed": True}
+        LOGGER.exception("Could not process uploaded image")
+        raise HTTPException(500, "Could not process image") from None
+    finally:
+        await imageFile.close()

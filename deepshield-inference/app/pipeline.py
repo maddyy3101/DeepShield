@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import uuid
 from pathlib import Path
+from threading import Lock
 from typing import Callable
 
 import decord
@@ -28,6 +29,7 @@ MAX_SAMPLED_FRAMES = 8
 
 class VideoPipeline:
     def __init__(self, weights_path: Path, heatmaps_dir: Path) -> None:
+        self.model_lock = Lock()
         self.device = torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
         self.model = DeepShieldModel(weights_path).to(self.device).eval()
         self.heatmaps_dir = heatmaps_dir
@@ -106,6 +108,11 @@ class VideoPipeline:
         if not crops:
             raise ValueError("No faces detected in sampled video frames")
         cpu_frames = torch.stack(crops)
+        with self.model_lock:
+            return self._analyze_crops(crops, frame_numbers, len(raw_frames), report)
+
+    def _analyze_crops(self, crops: list[torch.Tensor], frame_numbers: list[int], frame_count: int,
+                       report: Callable[[int, str], None]) -> dict:
         report(45, "Computing frequency features")
         dct_by_frame = self.model.dct_energies(cpu_frames).detach().cpu()
         frequency_energy = float(dct_by_frame.mean())
@@ -153,7 +160,7 @@ class VideoPipeline:
                 "heatmapImages": [f"heatmaps/{request_id}/{name}" for name in names],
                 "suspiciousFrames": [frame_numbers[index] for index in selected],
                 "artifacts": {name: value >= 0.5 for name, value in artifact_scores.items()},
-                "metrics": {"framesAnalyzed": len(raw_frames), "facesDetected": len(crops),
+                "metrics": {"framesAnalyzed": frame_count, "facesDetected": len(crops),
                             "backboneSource": self.model.spatial.source,
                             "binaryHeadSource": "dfdc-trained" if self.model.spatial.has_dfdc_head else "untrained",
                             "headsUntrained": True,

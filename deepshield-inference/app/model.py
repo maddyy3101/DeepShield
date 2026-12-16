@@ -113,6 +113,10 @@ class DeepShieldModel(nn.Module):
         self.fusion = nn.Linear(512 + 256, 512)
         self.temporal = TemporalFusion()
 
+    def score_faces(self, frames: Tensor) -> tuple[Tensor, Tensor]:
+        feature_maps = self.spatial.backbone.forward_features(frames)
+        return self.spatial.pretrained_fake_logits(feature_maps), feature_maps
+
     @staticmethod
     def dct_energies(frames: Tensor) -> Tensor:
         # Luma approximation, 8x8 blocks, then mean absolute coefficients excluding low frequencies.
