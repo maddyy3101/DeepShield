@@ -17,6 +17,13 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class AnalysisService {
+    private static final Map<Artifact.Type, String> PHOTO_SIGNALS = Map.of(
+            Artifact.Type.LIGHTING, "lighting", Artifact.Type.FACE_BLENDING, "blending",
+            Artifact.Type.FREQUENCY, "fft");
+    private static final String PHOTO_SIGNAL_REMARKS =
+            "Visual measurement from the analysed face crops. Independent of the classifier verdict.";
+
+
     private final VideoService videoService;
     private final AnalysisResultRepository results;
     private final ArtifactRepository artifacts;
@@ -34,7 +41,8 @@ public class AnalysisService {
         long start = System.currentTimeMillis();
         try {
             Path file = Paths.get(v.getFilePath());
-            InferenceDtos.Response response = v.getMediaType() == Video.MediaType.IMAGE
+            boolean image = v.getMediaType() == Video.MediaType.IMAGE;
+            InferenceDtos.Response response = image
                     ? client.analyzeImage(file, requestId)
                     : client.analyze(file, requestId);
             var r = new AnalysisResult();
@@ -60,7 +68,9 @@ public class AnalysisService {
                     a.setDetected(artifact.getValue());
                     Double signal = nestedMetric(response.metrics(), "artifactScores", artifact.getKey());
                     a.setConfidence(signal);
-                    a.setRemarks("Deterministic visual signal from the analysed frames; dedicated artifact classifier is not trained.");
+                    a.setRemarks(image
+                            ? PHOTO_SIGNAL_REMARKS
+                            : "Deterministic visual signal from the analysed frames; dedicated artifact classifier is not trained.");
                     artifacts.save(a);
                 }
             v.setAnalysisStatus(Video.AnalysisStatus.COMPLETED);
@@ -70,6 +80,51 @@ public class AnalysisService {
             v.setAnalysisStatus(Video.AnalysisStatus.FAILED);
             throw e;
         }
+    }
+
+    @Transactional
+    public List<ArtifactResponse> calculatePhotoMetrics(UUID videoId, User user) {
+        var video = videoService.get(videoId);
+        boolean admin = user != null && user.getRole() != null && user.getRole().getName() == Role.RoleName.ADMIN;
+        if (video.getStatus() == Video.Status.DELETED ||
+                (!admin && (user == null || !Objects.equals(video.getUploadedBy().getId(), user.getId())))) {
+            throw new VideoNotFoundException();
+        }
+        if (video.getMediaType() != Video.MediaType.IMAGE) {
+            throw new IllegalArgumentException("Visual measurements are only available for photos");
+        }
+
+        // A second tab may request the same backfill. Recheck the saved scores under the report lock.
+        var result = results.lockByVideoId(videoId)
+                .orElseThrow(() -> new IllegalArgumentException("No analysis found for this photo"));
+        var saved = new EnumMap<Artifact.Type, Artifact>(Artifact.Type.class);
+        artifacts.findByAnalysisResultId(result.getId()).forEach(artifact -> saved.put(artifact.getType(), artifact));
+
+        var missing = PHOTO_SIGNALS.keySet().stream()
+                .filter(type -> !saved.containsKey(type) || saved.get(type).getConfidence() == null)
+                .toList();
+        if (!missing.isEmpty()) {
+            var measurements = client.measurePhoto(Path.of(video.getFilePath()));
+            var scores = measurements == null ? null : measurements.artifactScores();
+            if (scores == null || missing.stream().anyMatch(type -> !validScore(scores.get(PHOTO_SIGNALS.get(type))))) {
+                throw new AnalysisFailedException("Inference service returned incomplete photo measurements", null);
+            }
+            for (Artifact.Type type : missing) {
+                var artifact = saved.computeIfAbsent(type, ignored -> new Artifact());
+                double score = scores.get(PHOTO_SIGNALS.get(type));
+                artifact.setAnalysisResult(result);
+                artifact.setType(type);
+                artifact.setConfidence(score);
+                artifact.setDetected(score >= 0.5);
+                artifact.setRemarks(PHOTO_SIGNAL_REMARKS);
+                artifacts.save(artifact);
+            }
+        }
+        return saved.values().stream().map(artifactMapper::toResponse).toList();
+    }
+
+    private static boolean validScore(Double score) {
+        return score != null && Double.isFinite(score) && score >= 0 && score <= 1;
     }
 
     public AnalysisResponse get(UUID id) {

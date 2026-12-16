@@ -67,7 +67,8 @@ def test_verdict_and_heatmaps(photo, shared, monkeypatch, logits, prediction, co
     result = ImagePipeline(shared).analyze_image(photo)
     assert result["prediction"] == prediction
     assert result["confidence"] == pytest.approx(confidence, abs=1e-6)
-    assert result["artifacts"] == {}
+    assert set(result["artifacts"]) == {"lighting", "blending", "fft"}
+    assert result["metrics"]["artifactScores"] == pytest.approx({"lighting": 1, "blending": 0, "fft": 0})
     assert result["suspiciousFrames"] == [0, 1]
     assert result["metrics"]["faceBoxes"]["0"] == [180, 180, 320, 320]
     for index, name in enumerate(result["heatmapImages"]):
@@ -155,5 +156,17 @@ def test_endpoint(shared, monkeypatch, kind, status, message):
             assert response.json()["detail"] == message
             assert progress["failed"] is True
         else:
-            assert response.json()["artifacts"] == {}
+            assert set(response.json()["artifacts"]) == {"lighting", "blending", "fft"}
             assert progress["stage"] == "Complete"
+
+
+def test_measures_older_photo_without_classifier(photo, shared, monkeypatch):
+    shared.model.spatial.has_dfdc_head = False
+    monkeypatch.setattr(main, "VideoPipeline", lambda *args: shared)
+    with TestClient(main.app) as client:
+        with photo.open("rb") as upload:
+            response = client.post("/api/image-metrics", files={"imageFile": ("photo.png", upload, "image/png")})
+
+    assert response.status_code == 200
+    assert response.json()["artifactScores"] == pytest.approx({"lighting": 1, "blending": 0, "fft": 0})
+    assert not list(shared.heatmaps_dir.glob("*/face_*.png"))

@@ -3,6 +3,7 @@ import { useParams, Link, Navigate } from 'react-router-dom';
 import { ArrowLeft, AlertTriangle, RotateCcw } from 'lucide-react';
 import { videosApi } from '../../api/client';
 import { useApiQuery } from '../../hooks/useApiQuery';
+import { useAuthStore } from '../../store/authStore';
 import type { HeatmapResponse } from '../../types/api';
 
 const inferenceImageUrl = (path: string) => path.startsWith('http')
@@ -23,8 +24,18 @@ function originalPath(path: string) {
   return path.replace(/\.png(?=($|\?))/, '_original.png');
 }
 
-export default function FrameAnalysis() {
+export default function FrameAnalysis({ individual = false }: { individual?: boolean }) {
   const { id } = useParams();
+  const userType = useAuthStore((state) => state.userType);
+  if (!individual && userType === 'individual') {
+    return <Navigate to={`/individual/reports/${id}/frames`} replace />;
+  }
+
+  const reportPath = individual ? `/individual/reports/${id}` : `/app/cases/${id}`;
+  return <FrameViewer key={id} id={id} reportPath={reportPath} />;
+}
+
+function FrameViewer({ id, reportPath }: { id?: string; reportPath: string }) {
   const fetchAnalysis = useCallback(async () => {
     if (!id) throw new Error('Missing analysis ID');
     const media = await videosApi.getById(id);
@@ -50,12 +61,12 @@ export default function FrameAnalysis() {
     event.currentTarget.src = inferenceImageUrl(frame!.imagePath);
   };
 
-  if (data?.id === id && data?.isPhoto) return <Navigate to={`/app/cases/${id}`} replace />;
+  if (data?.id === id && data?.isPhoto) return <Navigate to={reportPath} replace />;
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-10">
       <div className="flex items-center gap-3 mb-6">
-        <Link to={`/app/cases/${id}`} className="flex items-center gap-1.5 text-sm text-text-muted hover:text-text-primary transition-colors">
+        <Link to={reportPath} className="flex items-center gap-1.5 text-sm text-text-muted hover:text-text-primary transition-colors">
           <ArrowLeft size={15} /> Back to report
         </Link>
         <span className="text-border-subtle">/</span><span className="text-sm text-text-primary">Frame-by-frame analysis</span>

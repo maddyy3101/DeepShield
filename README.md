@@ -193,7 +193,7 @@ Video uploads support `.mp4`, `.avi`, `.mov`, and `.mkv` with a default 2 GB lim
 
 Upload photos through the existing backend route `POST /api/videos/upload` using multipart field `file`. The upload and media responses include `mediaType` (`IMAGE` or `VIDEO`). The backend sends images to inference at `POST /api/analyze-image` using multipart field `imageFile`. Its response carries the verdict, confidence, per-face fake probabilities and Grad-CAM image paths. `GET /health` exposes `dfdcHeadLoaded` so callers can confirm the trained head is available.
 
-Photo detection uses the pretrained DFDC face classifier and Grad-CAM. The highest face score determines the verdict across up to five eligible faces, ordered by face size. Photos omit video artifact signals.
+Photo detection uses the pretrained DFDC face classifier and Grad-CAM. The highest face score determines the verdict across up to five eligible faces, ordered by face size. The Artifact breakdown in photo reports includes lighting, face-edge contrast, and high-frequency detail measured from the analyzed face crops. These visual measurements are separate from the classifier verdict. Blink and head-pose changes require a video sequence. Opening an older photo report calculates and saves missing measurements from the stored upload while keeping the original verdict and heatmaps. If the metrics endpoint is unavailable, the report can display measurements calculated in the browser from the saved original crops. The running backend and inference service are needed to save measurements and include them in a PDF.
 
 | Inference setting | Default | Purpose |
 | --- | --- | --- |

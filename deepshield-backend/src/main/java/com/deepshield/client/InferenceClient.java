@@ -1,5 +1,6 @@
 package com.deepshield.client;
 
+import com.deepshield.client.InferenceDtos.PhotoMeasurements;
 import com.deepshield.client.InferenceDtos.Response;
 import com.deepshield.exception.Exceptions.AnalysisFailedException;
 import com.deepshield.exception.Exceptions.MediaNotAnalysableException;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.*;
 import org.springframework.util.*;
 import java.nio.file.*;
+import java.util.UUID;
 
 @Component
 public class InferenceClient {
@@ -50,13 +52,21 @@ public class InferenceClient {
     }
 
     public Response analyzeImage(Path path, String requestId) {
+        return postImage(path, requestId, "/api/analyze-image", Response.class);
+    }
+
+    public PhotoMeasurements measurePhoto(Path path) {
+        return postImage(path, UUID.randomUUID().toString(), "/api/image-metrics", PhotoMeasurements.class);
+    }
+
+    private <T> T postImage(Path path, String requestId, String endpoint, Class<T> responseType) {
         RuntimeException last = null;
         var body = new LinkedMultiValueMap<String, Object>();
         body.add("imageFile", new FileSystemResource(path));
         for (int i = 0; i <= retries; i++) {
             try {
-                return client.post().uri("/api/analyze-image").header("X-Inference-Request-Id", requestId)
-                        .contentType(MediaType.MULTIPART_FORM_DATA).body(body).retrieve().body(Response.class);
+                return client.post().uri(endpoint).header("X-Inference-Request-Id", requestId)
+                        .contentType(MediaType.MULTIPART_FORM_DATA).body(body).retrieve().body(responseType);
             } catch (HttpClientErrorException e) {
                 throw new MediaNotAnalysableException(imageErrorDetail(e));
             } catch (ResourceAccessException | HttpServerErrorException e) {

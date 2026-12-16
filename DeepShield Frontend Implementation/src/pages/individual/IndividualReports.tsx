@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Download, Image, Video, Layers, ChevronRight, CheckCircle2, XCircle, FileText, Clock } from 'lucide-react';
 import { videosApi } from '../../api/client';
+import { PhotoMetrics } from '../../components/PhotoMetrics';
 import { HeatmapViewer, PhotoVerdict } from '../../components/HeatmapViewer';
 import { getErrorMessage } from '../../api/errorMessage';
 import { useApiQuery } from '../../hooks/useApiQuery';
@@ -100,6 +101,8 @@ function ReportDetail({ analysis, isPhoto }: { analysis: AnalysisResponse; isPho
           <HeatmapViewer heatmaps={analysis.heatmaps} isPhoto />
         </div>
       )}
+      {isPhoto && <PhotoMetrics key={analysis.id} videoId={analysis.videoId} artifacts={analysis.artifacts} heatmaps={analysis.heatmaps} />}
+
       {/* Artifacts */}
       {!isPhoto && <div className="mb-4">
         <h3 className="font-['Space_Grotesk'] font-bold text-sm text-text-muted uppercase tracking-wider mb-3">Artifact breakdown</h3>
@@ -109,12 +112,12 @@ function ReportDetail({ analysis, isPhoto }: { analysis: AnalysisResponse; isPho
       </div>}
 
       <div className="flex gap-3 flex-wrap pt-2">
-        {!isPhoto && <a
-          href={`/app/cases/${analysis.videoId}/frames`}
+        {!isPhoto && <Link
+          to={`/individual/reports/${analysis.videoId}/frames`}
           className="inline-flex items-center gap-2 px-4 py-2 bg-bg-surface border border-border-subtle text-xs font-medium text-text-primary rounded-xl hover:border-text-muted transition-colors"
         >
           Frame-by-frame <ChevronRight size={13} />
-        </a>}
+        </Link>}
         <button disabled className="inline-flex items-center gap-2 px-4 py-2 bg-bg-surface border border-border-subtle text-xs font-medium text-text-muted rounded-xl opacity-40 cursor-not-allowed">
           <Download size={13} /> PDF report
         </button>

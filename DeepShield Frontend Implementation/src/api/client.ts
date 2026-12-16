@@ -115,6 +115,10 @@ export const videosApi = {
     const { data } = await axiosInstance.get(`/api/videos/${videoId}/analysis`);
     return data;
   },
+  async calculatePhotoMetrics(videoId: string, signal?: AbortSignal): Promise<AnalysisResponse['artifacts']> {
+    const { data } = await axiosInstance.post(`/api/videos/${videoId}/analysis/photo-metrics`, undefined, { signal });
+    return data;
+  },
   async getById(videoId: string): Promise<VideoResponse | null> {
     const { data } = await axiosInstance.get(`/api/videos/${videoId}`);
     return data;

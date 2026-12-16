@@ -1,6 +1,4 @@
-import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { useAuthStore } from './store/authStore';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
 import PublicNav from './components/PublicNav';
 import Footer from './components/Footer';
@@ -8,6 +6,7 @@ import AppNav from './components/AppNav';
 import AdminNav from './components/AdminNav';
 import IndividualNav from './components/IndividualNav';
 import RouteGuard from './components/RouteGuard';
+import PageTransition from './components/PageTransition';
 
 import Landing from './pages/Landing';
 import Technology from './pages/Technology';
@@ -39,11 +38,15 @@ function PublicLayout() {
     <>
       <PublicNav />
       <main>
-        <Outlet />
+        <PageTransition />
       </main>
       <Footer />
     </>
   );
+}
+
+function AuthLayout() {
+  return <PageTransition />;
 }
 
 function AppLayout() {
@@ -52,7 +55,7 @@ function AppLayout() {
       <div className="min-h-screen bg-bg-base">
         <AppNav />
         <main>
-          <Outlet />
+          <PageTransition />
         </main>
       </div>
     </RouteGuard>
@@ -65,7 +68,7 @@ function AdminLayout() {
       <div className="min-h-screen bg-bg-base">
         <AdminNav />
         <main>
-          <Outlet />
+          <PageTransition />
         </main>
       </div>
     </RouteGuard>
@@ -78,7 +81,7 @@ function IndividualLayout() {
       <div className="min-h-screen bg-bg-base">
         <IndividualNav />
         <main>
-          <Outlet />
+          <PageTransition />
         </main>
       </div>
     </RouteGuard>
@@ -86,12 +89,6 @@ function IndividualLayout() {
 }
 
 export default function App() {
-  const { hydrate } = useAuthStore();
-
-  useEffect(() => {
-    hydrate();
-  }, [hydrate]);
-
   return (
     <BrowserRouter>
       <Routes>
@@ -102,11 +99,13 @@ export default function App() {
           <Route path="/documentation" element={<Documentation />} />
           <Route path="/faq" element={<FAQ />} />
         </Route>
-        <Route path="/get-started" element={<GetStarted />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/login-individual" element={<LoginIndividual />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route element={<AuthLayout />}>
+          <Route path="/get-started" element={<GetStarted />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/login-individual" element={<LoginIndividual />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/admin/login" element={<AdminLogin />} />
+        </Route>
 
         {/* User area */}
         <Route element={<AppLayout />}>
@@ -124,6 +123,7 @@ export default function App() {
           <Route path="/individual/analysis" element={<IndividualAnalysis />} />
           <Route path="/individual/reports" element={<IndividualReports />} />
           <Route path="/individual/reports/:id" element={<IndividualReports />} />
+          <Route path="/individual/reports/:id/frames" element={<FrameAnalysis individual />} />
         </Route>
 
         {/* Admin area */}

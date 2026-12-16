@@ -48,6 +48,12 @@ public class VideoController {
         return analysis.analyze(id, user, request.getRemoteAddr(), request.getHeader("User-Agent"), requestId == null ? UUID.randomUUID().toString() : requestId);
     }
 
+    @PostMapping("/{id}/analysis/photo-metrics")
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','ANALYST')")
+    public List<ArtifactResponse> calculatePhotoMetrics(@PathVariable UUID id, @AuthenticationPrincipal User user) {
+        return analysis.calculatePhotoMetrics(id, user);
+    }
+
     /** Frontend calls GET /api/videos/{videoId}/analysis to fetch the analysis for a video. */
     @GetMapping("/{id}/analysis")
     public AnalysisResponse getAnalysis(@PathVariable UUID id) {
