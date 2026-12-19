@@ -15,6 +15,10 @@ public interface AnalysisResultRepository extends JpaRepository<AnalysisResult, 
     @Query("select a from AnalysisResult a where a.video.id = :id")
     Optional<AnalysisResult> lockByVideoId(@Param("id") UUID id);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from AnalysisResult a where a.id = :id")
+    Optional<AnalysisResult> lockById(@Param("id") UUID id);
+
     long countByPrediction(AnalysisResult.Prediction p);
 
     @Query("select avg(a.confidence) from AnalysisResult a")

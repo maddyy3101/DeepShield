@@ -50,6 +50,10 @@ public class StorageService {
         }
     }
 
+    public Path reportFile(UUID analysisId) {
+        return reports.resolve("report-" + analysisId + ".pdf");
+    }
+
     public Path report(UUID id) {
         return reports.resolve("investigation-" + id + ".pdf");
     }

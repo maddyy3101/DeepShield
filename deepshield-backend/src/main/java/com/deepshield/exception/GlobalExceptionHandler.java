@@ -12,7 +12,7 @@ import java.util.*;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    @ExceptionHandler(Exceptions.VideoNotFoundException.class)
+    @ExceptionHandler({ Exceptions.VideoNotFoundException.class, Exceptions.AnalysisNotFoundException.class })
     @ResponseStatus(HttpStatus.NOT_FOUND)
     Map<String, Object> notFound(Exception e) {
         return body(e.getMessage());
@@ -47,6 +47,13 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.NOT_FOUND)
     Map<String, Object> missingEndpoint() {
         return body("API endpoint not found");
+    }
+
+    @ExceptionHandler(Exceptions.StorageException.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    Map<String, Object> storageError(Exception e) {
+        LOGGER.error("Storage error", e);
+        return body(e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

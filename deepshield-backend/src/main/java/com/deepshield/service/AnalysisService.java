@@ -8,6 +8,8 @@ import com.deepshield.mapper.AnalysisResultMapper;
 import com.deepshield.mapper.ArtifactMapper;
 import com.deepshield.mapper.HeatmapMapper;
 import com.deepshield.repository.*;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +35,7 @@ public class AnalysisService {
     private final ArtifactMapper artifactMapper;
     private final HeatmapMapper heatmapMapper;
     private final AuditService auditService;
+    private final ObjectMapper json;
 
     @Transactional
     public AnalysisResponse analyze(UUID videoId, User user, String ipAddress, String userAgent, String requestId) {
@@ -51,7 +54,7 @@ public class AnalysisService {
             r.setConfidence(response.confidence());
             r.setProcessingTime(System.currentTimeMillis() - start);
             r.setModelVersion(response.modelVersion());
-            r.setMetrics(response.metrics() == null ? "{}" : response.metrics().toString());
+            r.setMetrics(serializeMetrics(response.metrics()));
             r = results.save(r);
             persistHeatmaps(r, response.heatmapImages(), response.suspiciousFrames(), response.metrics());
             if (response.artifacts() != null)
@@ -127,14 +130,22 @@ public class AnalysisService {
         return score != null && Double.isFinite(score) && score >= 0 && score <= 1;
     }
 
+    private String serializeMetrics(Map<String, Object> metrics) {
+        try {
+            return metrics == null ? "{}" : json.writeValueAsString(metrics);
+        } catch (JsonProcessingException e) {
+            throw new AnalysisFailedException("Could not record analysis metrics", e);
+        }
+    }
+
     public AnalysisResponse get(UUID id) {
-        return toResponse(results.findById(id).orElseThrow(() -> new IllegalArgumentException("Analysis not found")));
+        return toResponse(results.findById(id).orElseThrow(() -> new AnalysisNotFoundException("Analysis not found")));
     }
 
     /** Returns the analysis for a given video ID (used by GET /api/videos/{id}/analysis). */
     public AnalysisResponse getByVideoId(UUID videoId) {
         return toResponse(results.findByVideoId(videoId)
-                .orElseThrow(() -> new IllegalArgumentException("No analysis found for this video")));
+                .orElseThrow(() -> new AnalysisNotFoundException("No analysis found for this video")));
     }
 
     private AnalysisResponse toResponse(AnalysisResult analysis) {

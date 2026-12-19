@@ -58,7 +58,7 @@ public class SecurityConfig {
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         c.setAllowedHeaders(List.of("*"));
         c.setAllowCredentials(true);
-        c.setExposedHeaders(List.of("Authorization"));
+        c.setExposedHeaders(List.of("Authorization", "Content-Disposition", "X-Report-SHA256"));
         c.setMaxAge(3600L);
         var s = new UrlBasedCorsConfigurationSource();
         s.registerCorsConfiguration("/**", c);

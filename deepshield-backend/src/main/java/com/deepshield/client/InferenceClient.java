@@ -14,12 +14,21 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.*;
 import org.springframework.util.*;
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URI;
 import java.nio.file.*;
+import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.UUID;
 
 @Component
 public class InferenceClient {
+    private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+    private static final Pattern HEATMAP_PATH = Pattern.compile(
+            "heatmaps/[0-9a-fA-F-]{36}/(?:frame|face)_[0-9]{4}\\.png");
     private final RestClient client;
+    private final URI imageBase;
     private final int retries;
     private final ObjectMapper json = new ObjectMapper();
 
@@ -29,12 +38,49 @@ public class InferenceClient {
         requestFactory.setConnectTimeout(5_000);
         requestFactory.setReadTimeout(300_000);
         client = RestClient.builder().baseUrl(url).requestFactory(requestFactory).build();
+        imageBase = URI.create(url.endsWith("/") ? url : url + "/");
         retries = r;
     }
 
     InferenceClient(RestClient client, int retries) {
         this.client = client;
+        this.imageBase = null;
         this.retries = retries;
+    }
+
+    public Optional<byte[]> fetchImage(String relativePath) {
+        return fetchImage(relativePath, false);
+    }
+
+    public Optional<byte[]> fetchOriginalImage(String relativePath) {
+        return fetchImage(relativePath, true);
+    }
+
+    private Optional<byte[]> fetchImage(String relativePath, boolean original) {
+        if (imageBase == null || relativePath == null || !HEATMAP_PATH.matcher(relativePath).matches()) {
+            return Optional.empty();
+        }
+        String path = original ? relativePath.substring(0, relativePath.length() - 4) + "_original.png" : relativePath;
+        try {
+            var connection = (HttpURLConnection) imageBase.resolve(path).toURL().openConnection();
+            try {
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(3_000);
+                connection.setReadTimeout(10_000);
+                if (connection.getResponseCode() != HttpURLConnection.HTTP_OK
+                        || connection.getContentLengthLong() > MAX_IMAGE_BYTES) {
+                    return Optional.empty();
+                }
+                try (var input = connection.getInputStream()) {
+                    byte[] bytes = input.readNBytes(MAX_IMAGE_BYTES + 1);
+                    return bytes.length > 0 && bytes.length <= MAX_IMAGE_BYTES ? Optional.of(bytes) : Optional.empty();
+                }
+            } finally {
+                connection.disconnect();
+            }
+        } catch (IOException | RuntimeException e) {
+            return Optional.empty();
+        }
     }
 
     public Response analyze(Path path, String requestId) {

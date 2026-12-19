@@ -1,5 +1,8 @@
 package com.deepshield.entity;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.*;
@@ -28,6 +31,16 @@ public class AnalysisResult {
 
     public enum Prediction {
         REAL, FAKE, INCONCLUSIVE
+    }
+
+    public Map<String, Object> metricsAsMap(ObjectMapper json) {
+        if (metrics == null || metrics.isBlank()) return Map.of();
+        try {
+            Map<String, Object> values = json.readValue(metrics, new TypeReference<>() {});
+            return values == null ? Map.of() : values;
+        } catch (JsonProcessingException e) {
+            return Map.of();
+        }
     }
 
     @PrePersist

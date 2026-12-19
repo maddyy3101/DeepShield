@@ -114,6 +114,36 @@ The report page reads `/api/videos/{id}/analysis` and renders:
 
 The frame page never generates scores or images in the browser. It reads persisted heatmap rows, parses each saved frame score, and loads images from `VITE_INFERENCE_URL`. For a heatmap path ending in `frame_0037.png`, the matching original face crop is loaded from `frame_0037_original.png`.
 
+### Downloading and verifying PDF reports
+
+Select **Download PDF report** on either report page after a video or photo analysis completes.
+The authenticated endpoint is `GET /api/reports/{analysisId}/pdf`. Use the `id` returned by
+`GET /api/videos/{videoId}/analysis`. An unknown analysis ID returns 404.
+
+The A4 report includes the verdict and model confidence, the evidence file's SHA-256 and metadata,
+recorded technical parameters, selected frame or face scores, and up to eight Grad-CAM overlays.
+Video reports include auxiliary visual indicators. The report also includes methodology and
+limitations, the case audit history as of generation, and a review block for an examiner.
+The verdict is a model estimate. The PDF is unsigned.
+
+The first download stores `report-<analysisId>.pdf` under `app.storage.report-dir`
+(`REPORT_DIR`, default `./uploads/reports`) and records its generation time, SHA-256, and byte count
+in the database. Later downloads return the same bytes while the stored file passes verification.
+The next download regenerates a missing or damaged file.
+
+| Response header | Value |
+| --- | --- |
+| `Content-Type` | `application/pdf` |
+| `Content-Length` | PDF size in bytes |
+| `Content-Disposition` | `attachment; filename="DeepShield-Report-<short-id>-<yyyyMMdd>.pdf"`, using the UTC generation date |
+| `Cache-Control` | `no-store` |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Report-SHA256` | Hexadecimal SHA-256 of the downloaded PDF |
+
+Compare the first column from `sha256sum file.pdf` (or `shasum -a 256 file.pdf` on macOS) with
+the `X-Report-SHA256` response header. The SHA-256 printed inside the report identifies the
+uploaded evidence file.
+
 ## Quick start
 
 ### Prerequisites
@@ -193,7 +223,7 @@ Video uploads support `.mp4`, `.avi`, `.mov`, and `.mkv` with a default 2 GB lim
 
 Upload photos through the existing backend route `POST /api/videos/upload` using multipart field `file`. The upload and media responses include `mediaType` (`IMAGE` or `VIDEO`). The backend sends images to inference at `POST /api/analyze-image` using multipart field `imageFile`. Its response carries the verdict, confidence, per-face fake probabilities and Grad-CAM image paths. `GET /health` exposes `dfdcHeadLoaded` so callers can confirm the trained head is available.
 
-Photo detection uses the pretrained DFDC face classifier and Grad-CAM. The highest face score determines the verdict across up to five eligible faces, ordered by face size. The Artifact breakdown in photo reports includes lighting, face-edge contrast, and high-frequency detail measured from the analyzed face crops. These visual measurements are separate from the classifier verdict. Blink and head-pose changes require a video sequence. Opening an older photo report calculates and saves missing measurements from the stored upload while keeping the original verdict and heatmaps. If the metrics endpoint is unavailable, the report can display measurements calculated in the browser from the saved original crops. The running backend and inference service are needed to save measurements and include them in a PDF.
+Photo detection uses the pretrained DFDC face classifier and Grad-CAM. The highest face score determines the verdict across up to five eligible faces, ordered by face size. The on-screen photo report includes lighting, face-edge contrast, and high-frequency detail measured from the analyzed face crops. These visual measurements are separate from the classifier verdict. Blink and head-pose changes require a video sequence. Opening an older photo report calculates and saves missing measurements from the stored upload while keeping the original verdict and heatmaps. If the metrics endpoint is unavailable, the report can display measurements calculated in the browser from the saved original crops. The backend and inference service are used to save those measurements. The PDF focuses its photo findings on per-face scores and available visual evidence.
 
 | Inference setting | Default | Purpose |
 | --- | --- | --- |

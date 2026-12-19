@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Download, Layers, ChevronRight, CheckCircle2, XCircle, AlertCircle, RotateCcw } from 'lucide-react';
-import { videosApi, reportsApi } from '../../api/client';
+import { Download, LoaderCircle, Layers, ChevronRight, CheckCircle2, XCircle, AlertCircle, RotateCcw } from 'lucide-react';
+import { videosApi } from '../../api/client';
 import { useApiQuery } from '../../hooks/useApiQuery';
-import { getErrorMessage } from '../../api/errorMessage';
+import { useReportDownload } from '../../hooks/useReportDownload';
 import { PhotoMetrics } from '../../components/PhotoMetrics';
 import { HeatmapViewer, PhotoVerdict } from '../../components/HeatmapViewer';
 import type { ArtifactResponse } from '../../types/api';
@@ -92,29 +92,8 @@ export default function AnalysisReport() {
 
   const { data, loading, error, reload } = useApiQuery(fetchAnalysis);
   const { analysis, isPhoto } = data ?? {};
-  const [downloading, setDownloading] = useState(false);
-  const [downloadErr, setDownloadErr] = useState('');
-
-  const handleDownloadPdf = async () => {
-    if (!analysis) return;
-    setDownloading(true);
-    setDownloadErr('');
-    try {
-      const blob = await reportsApi.downloadPdf(analysis.id);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `deepshield-report-${id}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setDownloadErr(getErrorMessage(err));
-    } finally {
-      setDownloading(false);
-    }
-  };
+  const { download, status, error: downloadError } = useReportDownload();
+  const downloading = status === 'downloading';
 
   if (loading) return (
     <div className="max-w-5xl mx-auto px-6 py-10">
@@ -240,13 +219,15 @@ export default function AnalysisReport() {
           Frame-by-frame analysis <ChevronRight size={15} />
         </Link>}
         <button
-          onClick={handleDownloadPdf}
-          disabled={downloading}
+          onClick={() => download(analysis.id)}
+          disabled={!analysis || downloading}
           className="inline-flex items-center gap-2 px-5 py-2.5 bg-accent-alert text-white text-sm font-medium rounded-xl hover:bg-red-600 transition-colors disabled:opacity-50"
         >
-          <Download size={15} /> {downloading ? 'Downloading…' : 'Download PDF report'}
+          {downloading ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />}
+          {downloading ? 'Downloading…' : 'Download PDF report'}
         </button>
-        {downloadErr && <span className="text-xs text-accent-alert">{downloadErr}</span>}
+        {downloadError && <span role="alert" className="text-xs text-accent-alert">{downloadError}</span>}
+        <span role="status" className="text-xs text-accent-trust">{status === 'done' ? 'Report downloaded' : ''}</span>
       </div>
     </div>
   );

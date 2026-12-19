@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import com.deepshield.client.InferenceClient;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.deepshield.client.InferenceDtos;
 import com.deepshield.dto.ApiDtos.ArtifactResponse;
 import com.deepshield.entity.AnalysisResult;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,7 +50,15 @@ class AnalysisServiceTest {
     @Mock private ArtifactMapper artifactMapper;
     @Mock private HeatmapMapper heatmapMapper;
     @Mock private AuditService auditService;
+    @Spy private ObjectMapper json = new ObjectMapper();
     @InjectMocks private AnalysisService analysisService;
+
+    @Test
+    void legacyMetricsAreTreatedAsUnrecorded() {
+        var result = new AnalysisResult();
+        result.setMetrics("{a=1}");
+        assertEquals(Map.of(), result.metricsAsMap(json));
+    }
 
     @Test
     void analyzePropagatesMissingVideo() {
@@ -82,6 +92,10 @@ class AnalysisServiceTest {
         when(analysisResultRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         analysisService.analyze(id, new User(), "127.0.0.1", "JUnit", "request");
+
+        var savedAnalysis = ArgumentCaptor.forClass(AnalysisResult.class);
+        verify(analysisResultRepository).save(savedAnalysis.capture());
+        assertEquals(response.metrics(), savedAnalysis.getValue().metricsAsMap(json));
 
         var savedArtifacts = ArgumentCaptor.forClass(Artifact.class);
         verify(artifactRepository, times(signals.size())).save(savedArtifacts.capture());
