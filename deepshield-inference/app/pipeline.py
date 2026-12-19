@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import shutil
 import tempfile
 import uuid
@@ -46,11 +47,27 @@ class VideoPipeline:
         step = max(1, total // MAX_SAMPLED_FRAMES)
         return list(range(0, total, step))[:MAX_SAMPLED_FRAMES]
 
-    def _read_frames(self, video_path: Path) -> tuple[list[np.ndarray], list[int]]:
+    def _read_frames(self, video_path: Path) -> tuple[list[np.ndarray], list[int], dict[str, int | float]]:
         try:
             reader = decord.VideoReader(str(video_path))
-            indices = self._sample_indices(len(reader))
-            return [reader[index].asnumpy() for index in indices], indices
+            count = len(reader)
+            indices = self._sample_indices(count)
+            frames = [reader[index].asnumpy() for index in indices]
+            video_info: dict[str, int | float] = {"frameCount": count}
+            try:
+                fps = float(reader.get_avg_fps())
+                if math.isfinite(fps) and fps > 0:
+                    video_info["fps"] = fps
+            except Exception:
+                LOGGER.debug("Average frame rate unavailable", exc_info=True)
+            try:
+                timestamps = reader.get_frame_timestamp([0, count - 1])
+                duration = float(timestamps[-1][1]) - float(timestamps[0][0])
+                if math.isfinite(duration) and duration > 0:
+                    video_info["durationSec"] = duration
+            except Exception:
+                LOGGER.debug("Video timestamps unavailable", exc_info=True)
+            return frames, indices, video_info
         except Exception as error:
             LOGGER.warning("decord could not read %s (%s); trying ffmpeg fallback", video_path, error)
         extracted = Path(tempfile.mkdtemp(prefix="deepshield-frames-"))
@@ -62,7 +79,8 @@ class VideoPipeline:
             )
             images = sorted(extracted.glob("frame_*.png"))
             indices = self._sample_indices(len(images))
-            return [np.asarray(Image.open(images[index]).convert("RGB")) for index in indices], indices
+            return ([np.asarray(Image.open(images[index]).convert("RGB")) for index in indices],
+                    indices, {"frameCount": len(images)})
         finally:
             shutil.rmtree(extracted, ignore_errors=True)
 
@@ -102,14 +120,17 @@ class VideoPipeline:
     def analyze(self, video_path: Path, progress: Callable[[int, str], None] | None = None) -> dict:
         report = progress or (lambda _p, _s: None)
         report(10, "Extracting frames")
-        raw_frames, sampled_indices = self._read_frames(video_path)
+        raw_frames, sampled_indices, video_info = self._read_frames(video_path)
+        video_info["height"], video_info["width"] = raw_frames[0].shape[:2]
         report(30, "Detecting faces")
         crops, frame_numbers = self._faces(raw_frames, sampled_indices)
         if not crops:
             raise ValueError("No faces detected in sampled video frames")
         cpu_frames = torch.stack(crops)
         with self.model_lock:
-            return self._analyze_crops(cpu_frames, frame_numbers, len(raw_frames), report)
+            result = self._analyze_crops(cpu_frames, frame_numbers, len(raw_frames), report)
+        result["metrics"]["videoInfo"] = video_info
+        return result
 
     def _analyze_crops(self, cpu_frames: torch.Tensor, frame_numbers: list[int], frame_count: int,
                        report: Callable[[int, str], None]) -> dict:

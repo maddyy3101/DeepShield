@@ -186,6 +186,23 @@ class ReportIntegrationTest {
     }
 
     @Test
+    void usesInferredVideoPropertiesAndOmitsUnavailableFields() throws Exception {
+        var full = fixture("properties.mp4", false, new Response("FAKE", 0.87, List.of(), List.of(), Map.of(),
+                Map.of("videoInfo", Map.of("width", 640, "height", 480, "frameCount", 1,
+                        "fps", 29.97, "durationSec", 0.0333667)), "fixture-model"));
+        String populated = checkReport(full, download(full), "FAKE");
+        assertTrue(populated.matches(".*Duration\\s*0\\.0334 s.*Frame rate\\s*29\\.97 fps.*Resolution\\s*640 × 480.*"), populated);
+        assertTrue(populated.matches(".*Source frame count\\s*1.*"), populated);
+        assertFalse(populated.contains("Media properties"));
+
+        var partial = fixture("partial.mp4", false, new Response("FAKE", 0.87, List.of(), List.of(), Map.of(),
+                Map.of("videoInfo", Map.of("width", 1920, "height", 1080)), "fixture-model"));
+        String incomplete = checkReport(partial, download(partial), "FAKE");
+        assertTrue(incomplete.matches(".*Resolution\\s*1920 × 1080.*"), incomplete);
+        assertFalse(incomplete.contains("Duration") || incomplete.contains("Frame rate") || incomplete.contains("Media properties"));
+    }
+
+    @Test
     void warnsWhenVideoClassifierHeadWasUntrained() throws Exception {
         var fixture = fixture("untrained.mp4", false, new Response("FAKE", 0.87, List.of(), List.of(), Map.of(),
                 Map.of("binaryHeadSource", "untrained", "headsUntrained", true, "modelSignal", 1.0), "fixture-model"));

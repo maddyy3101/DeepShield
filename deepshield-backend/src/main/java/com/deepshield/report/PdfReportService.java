@@ -34,10 +34,14 @@ public class PdfReportService {
             "facesDetected", "facesAnalyzed", "inputSize", "threshold", "backboneSource", "binaryHeadSource",
             "frameScores", "faceBoxes", "modelSignal", "artifactScores", "headsUntrained");
     private static final String UNTRAINED_WARNING = "The DFDC classifier head was not loaded; the verdict is not reliable.";
-    private static final Map<String, String> PARAMETER_NAMES = Map.of(
-            "framesAnalyzed", "Frames analysed", "facesAnalyzed", "Faces analysed", "facesDetected", "Faces detected",
-            "mediaType", "Media type", "untrainedLayersUsed", "Untrained layers used", "inputSize", "Input size",
-            "imageWidth", "Image width", "imageHeight", "Image height", "threshold", "Decision threshold");
+    private static final Map<String, String> PARAMETER_NAMES = Map.ofEntries(
+            Map.entry("framesAnalyzed", "Frames analysed"), Map.entry("facesAnalyzed", "Faces analysed"),
+            Map.entry("facesDetected", "Faces detected"), Map.entry("mediaType", "Media type"),
+            Map.entry("untrainedLayersUsed", "Untrained layers used"), Map.entry("inputSize", "Input size"),
+            Map.entry("imageWidth", "Image width"), Map.entry("imageHeight", "Image height"),
+            Map.entry("threshold", "Decision threshold"), Map.entry("videoInfo", "Video properties"),
+            Map.entry("durationSec", "Duration (seconds)"), Map.entry("fps", "Frame rate (fps)"),
+            Map.entry("width", "Width"), Map.entry("height", "Height"), Map.entry("frameCount", "Source frame count"));
     private static final List<Statistic> STATISTICS = List.of(
             new Statistic("Brightness deviation", "lighting", Artifact.Type.LIGHTING),
             new Statistic("Frequency energy", "fft", Artifact.Type.FREQUENCY),
@@ -138,9 +142,15 @@ public class PdfReportService {
                 new Row("SHA-256", display(media.getFileHash()), true),
                 new Row("Uploaded at", time(media.getUploadTime())),
                 new Row("Uploaded by", person(media.getUploadedBy(), false, true))));
-        var duration = decimal(media.getDuration(), " s");
-        var frameRate = decimal(media.getFps(), " fps");
-        var resolution = display(media.getResolution());
+        Map<?, ?> videoInfo = !photo && metrics.get("videoInfo") instanceof Map<?, ?> info ? info : Map.of();
+        String duration = mediaProperty(media.getDuration(), videoInfo.get("durationSec"), " s");
+        String frameRate = mediaProperty(media.getFps(), videoInfo.get("fps"), " fps");
+        String resolution = display(media.getResolution());
+        var width = positive(videoInfo.get("width"));
+        var height = positive(videoInfo.get("height"));
+        if (MISSING.equals(resolution) && width != null && height != null) {
+            resolution = width.intValue() + " × " + height.intValue();
+        }
         if (!MISSING.equals(duration)) rows.add(new Row("Duration", duration));
         if (!MISSING.equals(frameRate)) rows.add(new Row(photo ? "Capture rate (fps)" : "Frame rate", frameRate));
         if (!MISSING.equals(resolution)) rows.add(new Row("Resolution", resolution));
@@ -426,6 +436,18 @@ public class PdfReportService {
             unit++;
         }
         return String.format(Locale.ROOT, "%.1f %s (%,d bytes)", amount, units[unit], bytes);
+    }
+
+    private static String mediaProperty(Double saved, Object inferred, String unit) {
+        Number value = positive(saved);
+        if (value == null) value = positive(inferred);
+        return value == null ? MISSING : parameterValue(value) + unit;
+    }
+
+    private static Number positive(Object value) {
+        if (value instanceof Number number && Double.isFinite(number.doubleValue())
+                && number.doubleValue() > 0) return number;
+        return null;
     }
 
     private static Double score(Object value) {
