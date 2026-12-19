@@ -66,7 +66,6 @@ public class PdfReportService {
             findings(pdf, id, photo, metrics, scores);
             visualEvidence(pdf, photo, storedMaps, scores);
 
-            pdf.newPage();
             methodology(pdf, photo, metrics);
             custody(pdf, media.getId(), id);
             appendix(pdf, metrics);

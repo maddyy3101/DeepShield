@@ -178,7 +178,8 @@ final class PdfLayout implements AutoCloseable {
         for (int offset = 0; offset < text.length();) {
             int character = text.codePointAt(offset);
             offset += Character.charCount(character);
-            BaseFont font = fonts.forCharacter(preferred, character);
+            BaseFont font = character == ' ' && current.charExists(character) ? current
+                    : fonts.forCharacter(preferred, character);
             if (font != current && !run.isEmpty()) {
                 phrase.add(new Chunk(run.toString(), new Font(current, size, Font.NORMAL, color)));
                 run.setLength(0);
