@@ -33,11 +33,14 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:video-controller;MODE=PostgreSQL")
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:video-controller;MODE=PostgreSQL",
+        "app.cors.allow-localhost=false", "app.cors.allowed-origins=https://app.example.com"})
 @AutoConfigureMockMvc
 class VideoControllerTest {
     @Autowired private MockMvc mvc;
@@ -134,6 +137,16 @@ class VideoControllerTest {
                 .andExpect(jsonPath("$.message").value("You do not have permission to perform this action"))
                 .andExpect(jsonPath("$.timestamp").exists());
         verifyNoInteractions(storage);
+    }
+
+    @Test
+    void corsWithLocalhostDisabledPermitsOnlyConfiguredOrigin() throws Exception {
+        mvc.perform(options("/api/videos").header("Access-Control-Request-Method", "GET")
+                .header("Origin", "http://localhost:9999"))
+                .andExpect(status().isForbidden()).andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+        mvc.perform(options("/api/videos").header("Access-Control-Request-Method", "GET")
+                .header("Origin", "https://app.example.com"))
+                .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "https://app.example.com"));
     }
 
     private User user(Role.RoleName name) {

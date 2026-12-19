@@ -25,6 +25,12 @@ public class GlobalExceptionHandler {
         return body("You do not have permission to perform this action");
     }
 
+    @ExceptionHandler(Exceptions.RateLimitExceededException.class)
+    @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
+    Map<String, Object> rateLimited(Exception e) {
+        return body(e.getMessage());
+    }
+
     @ExceptionHandler({ Exceptions.DuplicateVideoException.class, IllegalArgumentException.class })
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     Map<String, Object> bad(Exception e) {

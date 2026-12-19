@@ -305,6 +305,8 @@ Frontend environment variables are read at Vite startup, not at browser runtime.
 
 The default H2 database uses `create-drop`, so local users and analysis records are reset when the backend stops. Use a persistent database and disable the bootstrap administrator outside development.
 
+Rate limits use the servlet remote address. Behind a reverse proxy, configure `server.forward-headers-strategy` deliberately and have the trusted proxy strip client-supplied forwarding headers before setting its own.
+
 ## API overview
 
 All protected endpoints require `Authorization: Bearer <access-token>`.

@@ -28,7 +28,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.rate-limit.sensitive-requests-per-minute=10")
 @AutoConfigureMockMvc
 class DeepShieldIntegrationTest {
     @Autowired private MockMvc mockMvc;

@@ -62,16 +62,19 @@ public class SecurityConfig {
     }
 
     @Bean
-    CorsConfigurationSource corsConfigurationSource(@Value("${app.cors.allowed-origins}") String origins) {
+    CorsConfigurationSource corsConfigurationSource(@Value("${app.cors.allowed-origins}") String origins,
+            @Value("${app.cors.allow-localhost:true}") boolean allowLocalhost) {
         var c = new CorsConfiguration();
         List<String> allowedList = Arrays.stream(origins.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
         c.setAllowedOriginPatterns(allowedList);
-        c.addAllowedOriginPattern("http://localhost:*");
-        c.addAllowedOriginPattern("http://127.0.0.1:*");
-        c.addAllowedOriginPattern("https://localhost:*");
+        if (allowLocalhost) {
+            c.addAllowedOriginPattern("http://localhost:*");
+            c.addAllowedOriginPattern("http://127.0.0.1:*");
+            c.addAllowedOriginPattern("https://localhost:*");
+        }
         c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         c.setAllowedHeaders(List.of("*"));
         c.setAllowCredentials(true);
