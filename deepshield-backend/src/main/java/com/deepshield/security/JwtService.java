@@ -42,11 +42,14 @@ public class JwtService {
     }
 
     public boolean valid(String t) {
+        return validSubject(t).isPresent();
+    }
+
+    Optional<String> validSubject(String t) {
         try {
-            subject(t);
-            return true;
-        } catch (JwtException e) {
-            return false;
+            return Optional.ofNullable(subject(t));
+        } catch (JwtException | IllegalArgumentException e) {
+            return Optional.empty();
         }
     }
 

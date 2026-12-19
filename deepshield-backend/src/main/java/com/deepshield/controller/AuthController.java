@@ -30,6 +30,11 @@ public class AuthController {
         return service.refresh(r.refreshToken());
     }
 
+    @PostMapping("/logout")
+    public void logout(@RequestBody(required = false) RefreshRequest r) {
+        service.logout(r == null ? null : r.refreshToken());
+    }
+
     @PostMapping("/forgot-password")
     public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest r) {
         service.forgotPassword(r.email());

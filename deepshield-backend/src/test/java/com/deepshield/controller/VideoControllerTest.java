@@ -14,6 +14,7 @@ import com.deepshield.service.StorageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -103,6 +104,36 @@ class VideoControllerTest {
     void unknownApiRouteReturnsNotFound() throws Exception {
         mvc.perform(auth(post("/api/videos/{id}/analysis/missing-route", UUID.randomUUID()), user(Role.RoleName.ANALYST)))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("API endpoint not found"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"Bearer garbage", "Bearer "})
+    void missingOrInvalidAccessTokenReturnsJson401(String authorization) throws Exception {
+        var request = get("/api/videos");
+        if (authorization != null) request.header("Authorization", authorization);
+        mvc.perform(request).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Authentication required"))
+                .andExpect(jsonPath("$.timestamp").exists());
+    }
+
+    @Test
+    void inactiveAccountCannotUsePreviouslyIssuedToken() throws Exception {
+        User analyst = user(Role.RoleName.ANALYST);
+        var request = auth(get("/api/videos"), analyst);
+        analyst.setStatus(User.Status.LOCKED);
+        users.save(analyst);
+        mvc.perform(request).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void analystReceivesJson403FromMethodSecurity() throws Exception {
+        User analyst = user(Role.RoleName.ANALYST);
+        UUID id = video(analyst, Video.MediaType.VIDEO).getId();
+        mvc.perform(auth(delete("/api/videos/{id}", id), analyst)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("You do not have permission to perform this action"))
+                .andExpect(jsonPath("$.timestamp").exists());
+        verifyNoInteractions(storage);
     }
 
     private User user(Role.RoleName name) {

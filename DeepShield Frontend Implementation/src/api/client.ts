@@ -21,13 +21,24 @@ axiosInstance.interceptors.request.use((config) => {
   return config;
 });
 
-let isRefreshing = false;
-let failedQueue: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = [];
+let pendingRefresh: { token: string; result: Promise<TokenResponse> } | undefined;
 
-const processQueue = (error: unknown, token: string | null) => {
-  failedQueue.forEach((p) => (error ? p.reject(error) : p.resolve(token)));
-  failedQueue = [];
-};
+function refreshSession(refreshToken: string): Promise<TokenResponse> {
+  if (pendingRefresh?.token === refreshToken) return pendingRefresh.result;
+
+  const result = authApi.refreshToken(refreshToken).then((tokens) => {
+    if (sessionStorage.getItem('refreshToken') !== refreshToken) {
+      void authApi.logout(tokens.refreshToken).catch(() => {});
+      throw new Error('The session changed during refresh');
+    }
+    useAuthStore.getState().updateTokens(tokens);
+    return tokens;
+  }).finally(() => {
+    if (pendingRefresh?.result === result) pendingRefresh = undefined;
+  });
+  pendingRefresh = { token: refreshToken, result };
+  return result;
+}
 
 axiosInstance.interceptors.response.use(
   (res) => res,
@@ -35,34 +46,26 @@ axiosInstance.interceptors.response.use(
     const original = error.config;
     const isAuthRequest = original?.url?.startsWith('/api/auth/');
     if (error.response?.status === 401 && original && !original._retry && !isAuthRequest) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => failedQueue.push({ resolve, reject }))
-          .then((token) => { original.headers.Authorization = `Bearer ${token}`; return axiosInstance(original); })
-          .catch((e) => Promise.reject(e));
-      }
       original._retry = true;
-      isRefreshing = true;
+      const accessToken = sessionStorage.getItem('accessToken');
+      if (accessToken && original.headers.Authorization !== `Bearer ${accessToken}`) {
+        return axiosInstance(original);
+      }
       const refreshToken = sessionStorage.getItem('refreshToken');
       if (!refreshToken) {
-        processQueue(error, null);
-        isRefreshing = false;
         useAuthStore.getState().logout();
         window.location.assign('/login');
         return Promise.reject(error);
       }
       try {
-        const { data } = await axiosInstance.post<TokenResponse>('/api/auth/refresh', { refreshToken });
-        sessionStorage.setItem('accessToken', data.accessToken);
-        processQueue(null, data.accessToken);
-        original.headers.Authorization = `Bearer ${data.accessToken}`;
+        await refreshSession(refreshToken);
         return axiosInstance(original);
       } catch (e) {
-        processQueue(e, null);
-        useAuthStore.getState().logout();
-        window.location.assign('/login');
+        if (sessionStorage.getItem('refreshToken') === refreshToken) {
+          useAuthStore.getState().logout();
+          window.location.assign('/login');
+        }
         return Promise.reject(e);
-      } finally {
-        isRefreshing = false;
       }
     }
     return Promise.reject(error);
@@ -81,6 +84,9 @@ export const authApi = {
   async refreshToken(refreshToken: string): Promise<TokenResponse> {
     const { data } = await axiosInstance.post('/api/auth/refresh', { refreshToken });
     return data;
+  },
+  async logout(refreshToken: string): Promise<void> {
+    await axiosInstance.post('/api/auth/logout', { refreshToken });
   },
   async requestPasswordReset(email: string): Promise<void> {
     await axiosInstance.post('/api/auth/forgot-password', { email });

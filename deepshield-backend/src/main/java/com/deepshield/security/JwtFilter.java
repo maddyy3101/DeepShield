@@ -1,5 +1,6 @@
 package com.deepshield.security;
 
+import com.deepshield.entity.User;
 import com.deepshield.repository.UserRepository;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
@@ -21,12 +22,14 @@ public class JwtFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest r, HttpServletResponse s, FilterChain c)
             throws ServletException, IOException {
         String h = r.getHeader("Authorization");
-        if (h != null && h.startsWith("Bearer ") && jwt.valid(h.substring(7))) {
-            users.findByEmailIgnoreCase(jwt.subject(h.substring(7))).ifPresent(u -> {
-                var a = new UsernamePasswordAuthenticationToken(u, null,
-                        AuthorityUtils.createAuthorityList("ROLE_" + u.getRole().getName().name()));
-                SecurityContextHolder.getContext().setAuthentication(a);
-            });
+        if (h != null && h.startsWith("Bearer ")) {
+            jwt.validSubject(h.substring(7)).flatMap(users::findByEmailIgnoreCase)
+                    .filter(u -> u.getStatus() == User.Status.ACTIVE)
+                    .ifPresent(u -> {
+                        var a = new UsernamePasswordAuthenticationToken(u, null,
+                                AuthorityUtils.createAuthorityList("ROLE_" + u.getRole().getName().name()));
+                        SecurityContextHolder.getContext().setAuthentication(a);
+                    });
         }
         c.doFilter(r, s);
     }

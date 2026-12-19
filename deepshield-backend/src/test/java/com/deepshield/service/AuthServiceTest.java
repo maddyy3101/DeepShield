@@ -33,7 +33,7 @@ class AuthServiceTest {
     void loginRejectsInvalidPassword() {
         User user = new User();
         user.setPassword("encoded");
-        when(userRepository.findByEmailIgnoreCase("user@example.com")).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailIgnoreCaseForUpdate("user@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("incorrect", "encoded")).thenReturn(false);
 
         assertThrows(IllegalArgumentException.class,
