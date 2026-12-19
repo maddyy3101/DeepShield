@@ -8,8 +8,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.deepshield.client.InferenceClient;
 import com.deepshield.client.InferenceDtos.Response;
+import com.deepshield.entity.AuditLog;
+import com.deepshield.repository.AuditLogRepository;
 import com.deepshield.repository.ReportRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lowagie.text.pdf.PdfName;
 import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import java.awt.Color;
@@ -38,6 +41,7 @@ class ReportIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
     @Autowired private ReportRepository reports;
+    @Autowired private AuditLogRepository audit;
     @MockBean private InferenceClient inference;
 
     @Test
@@ -120,6 +124,7 @@ class ReportIntegrationTest {
         assertTrue(text.indexOf("Frame 48, score") < text.indexOf("Frame 79, score"));
         assertTrue(text.contains("Original face crop") && text.contains("Grad-CAM overlay"));
         assertTrue(text.contains("Large entries omitted: 1"));
+        assertEmbeddedImagesAreDownscaled(response.getContentAsByteArray());
         saveSample("video", response);
     }
 
@@ -152,6 +157,54 @@ class ReportIntegrationTest {
         assertTrue(text.contains("Technical parameters were not recorded for this analysis"));
         assertTrue(text.contains("No visual evidence was produced for this analysis."));
         assertTrue(text.matches(".*Duration\\s*Not recorded.*Frame rate\\s*Not recorded.*Resolution\\s*Not recorded.*Model version\\s*Not recorded.*"), text);
+    }
+
+    @Test
+    void capsVisualEvidenceAndAuditHistory() throws Exception {
+        String path = "heatmaps/" + UUID.randomUUID() + "/frame_";
+        var numbers = java.util.stream.IntStream.rangeClosed(1, 9).boxed().toList();
+        var paths = numbers.stream().map(number -> path + "000" + number + ".png").toList();
+        var fixture = fixture("limits.mp4", false, new Response("FAKE", 0.87, paths, numbers,
+                Map.of(), Map.of(), "fixture-model"));
+        var events = java.util.stream.IntStream.range(0, 50).mapToObj(index -> {
+            var event = new AuditLog();
+            event.setResourceId(fixture.id().toString());
+            event.setAction("DOWNLOAD_REPORT");
+            event.setBrowser("Never included in PDF");
+            event.setIpAddress("127.0.0.1");
+            return event;
+        }).toList();
+        audit.saveAll(events);
+
+        var response = download(fixture);
+        String text = checkReport(fixture, response, "FAKE");
+        assertEquals(8, text.split("Image unavailable", -1).length - 1);
+        assertFalse(text.contains("Frame 9, score"));
+        assertTrue(text.contains("Audit history truncated after the first 50 matching events."));
+        assertFalse(text.contains("Never included in PDF"));
+        assertTrue(response.getContentAsByteArray().length < 3 * 1024 * 1024);
+    }
+
+    private static void assertEmbeddedImagesAreDownscaled(byte[] bytes) throws Exception {
+        var reader = new PdfReader(bytes);
+        try {
+            int images = 0;
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                var resources = reader.getPageN(page).getAsDict(PdfName.RESOURCES);
+                var objects = resources.getAsDict(PdfName.XOBJECT);
+                if (objects == null) continue;
+                for (var key : objects.getKeys()) {
+                    var stream = objects.getAsStream(key);
+                    if (stream == null || !PdfName.IMAGE.equals(stream.getAsName(PdfName.SUBTYPE))) continue;
+                    assertEquals(600, stream.getAsNumber(PdfName.WIDTH).intValue());
+                    assertEquals(PdfName.DCTDECODE, stream.getAsName(PdfName.FILTER));
+                    images++;
+                }
+            }
+            assertTrue(images >= 3);
+        } finally {
+            reader.close();
+        }
     }
 
     private String checkReport(Fixture fixture, MockHttpServletResponse response, String verdict) throws Exception {
