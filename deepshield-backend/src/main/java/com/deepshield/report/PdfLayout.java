@@ -5,10 +5,13 @@ import com.lowagie.text.pdf.*;
 import java.awt.Color;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 final class PdfLayout implements AutoCloseable {
+    private static final float LEADING = 1.35f;
+    private static final float PARAGRAPH_SPACING = 6;
     private static final float MARGIN = 48;
     private static final float WIDTH = PageSize.A4.getWidth() - 2 * MARGIN;
     private static final Color ACCENT = new Color(25, 75, 101);
@@ -71,7 +74,7 @@ final class PdfLayout implements AutoCloseable {
         body.setColspan(columns);
         body.setBorder(Rectangle.NO_BORDER);
         body.setPadding(0);
-        body.setPaddingBottom(6);
+        body.setPaddingBottom(PARAGRAPH_SPACING);
         return body;
     }
 
@@ -112,17 +115,36 @@ final class PdfLayout implements AutoCloseable {
         add(table);
     }
 
-    void figure(String caption, Optional<Image> original, Optional<Image> overlay) {
-        int columns = original.isPresent() ? 2 : 1;
-        var figure = table(columns);
-        figure.setKeepTogether(true);
-        var label = cell(caption, 10, fonts.bold(), INK, SHADE);
-        label.setColspan(columns);
-        figure.addCell(label);
-        original.ifPresent(image -> figure.addCell(imageCell(Optional.of(image), "Original face crop", columns)));
-        figure.addCell(imageCell(overlay, "Grad-CAM overlay", columns));
-        add(figure);
+    void figures(String heading, String note, List<Figure> figures) {
+        var grid = table(2);
+        grid.setKeepTogether(true);
+        grid.addCell(headingCell(heading, 2));
+        grid.addCell(proseCell(note, 2));
+        for (Figure figure : figures) {
+            int columns = figure.original().isPresent() ? 2 : 1;
+            var card = new PdfPTable(columns);
+            card.setWidthPercentage(100);
+            figure.original().ifPresent(image -> card.addCell(imageCell(Optional.of(image), "Original crop", columns)));
+            card.addCell(imageCell(figure.overlay(), "Grad-CAM overlay", columns));
+            var caption = cell(figure.caption(), 10, fonts.bold(), INK, SHADE);
+            caption.setColspan(columns);
+            caption.setHorizontalAlignment(Element.ALIGN_CENTER);
+            card.addCell(caption);
+            var tile = new PdfPCell();
+            tile.setBorder(Rectangle.NO_BORDER);
+            tile.setPadding(3);
+            tile.addElement(card);
+            grid.addCell(tile);
+        }
+        if (figures.size() % 2 != 0) {
+            var empty = new PdfPCell();
+            empty.setBorder(Rectangle.NO_BORDER);
+            grid.addCell(empty);
+        }
+        add(grid);
     }
+
+    record Figure(String caption, Optional<Image> original, Optional<Image> overlay) {}
 
     void newPage() {
         document.newPage();
@@ -137,16 +159,17 @@ final class PdfLayout implements AutoCloseable {
         var cell = cell(image.isPresent() ? label : "Image unavailable", 9, fonts.regular(),
                 MUTED, image.isPresent() ? Color.WHITE : SHADE);
         cell.setHorizontalAlignment(Element.ALIGN_CENTER);
+        cell.setMinimumHeight(118);
         if (image.isPresent()) {
             var crop = image.get();
-            crop.scaleToFit(WIDTH / columns - 16, 132);
+            crop.scaleToFit((WIDTH / 2 - 6) / columns - 9, 96);
             crop.setAlignment(Element.ALIGN_CENTER);
             cell.addElement(crop);
             var caption = new Paragraph(label, new Font(fonts.regular(), 9, Font.NORMAL, MUTED));
             caption.setAlignment(Element.ALIGN_CENTER);
+            caption.setLeading(9 * LEADING);
             cell.addElement(caption);
         } else {
-            cell.setMinimumHeight(64);
             cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
         }
         return cell;
@@ -177,6 +200,7 @@ final class PdfLayout implements AutoCloseable {
 
     private PdfPCell cell(String text, float size, BaseFont base, Color color, Color background) {
         var cell = new PdfPCell(phrase(text, size, base, color));
+        cell.setLeading(size * LEADING, 0);
         cell.setPadding(4);
         cell.setPaddingBottom(5);
         cell.setBorderColor(LINE);
@@ -187,8 +211,8 @@ final class PdfLayout implements AutoCloseable {
 
     private void paragraph(String text, float size, BaseFont base, Color color) {
         var paragraph = new Paragraph(phrase(text, size, base, color));
-        paragraph.setLeading(size * 1.42f);
-        paragraph.setSpacingAfter(5);
+        paragraph.setLeading(size * LEADING);
+        paragraph.setSpacingAfter(PARAGRAPH_SPACING);
         paragraph.setKeepTogether(true);
         add(paragraph);
     }
@@ -257,16 +281,12 @@ final class PdfLayout implements AutoCloseable {
     private final class PageFurniture extends PdfPageEventHelper {
         private final String id;
         private final String generatedAt;
-        private PdfTemplate total;
+        private static final float PAGE_LABEL_WIDTH = 100;
+        private final List<PdfTemplate> pageLabels = new ArrayList<>();
 
         private PageFurniture(String id, String generatedAt) {
             this.id = id;
             this.generatedAt = generatedAt;
-        }
-
-        @Override
-        public void onOpenDocument(PdfWriter writer, Document document) {
-            total = writer.getDirectContent().createTemplate(22, 12);
         }
 
         @Override
@@ -283,15 +303,17 @@ final class PdfLayout implements AutoCloseable {
             label(canvas, "Confidential: for authorised use only", fonts.regular(), 8, MUTED,
                     Element.ALIGN_LEFT, left, 32);
             label(canvas, generatedAt, fonts.regular(), 8, MUTED, Element.ALIGN_CENTER, (left + right) / 2, 32);
-            label(canvas, "Page " + writer.getPageNumber() + " of", fonts.regular(), 8, MUTED,
-                    Element.ALIGN_RIGHT, right - 23, 32);
-            canvas.addTemplate(total, right - 18, 32);
+            var pageLabel = canvas.createTemplate(PAGE_LABEL_WIDTH, 12);
+            pageLabels.add(pageLabel);
+            canvas.addTemplate(pageLabel, right - PAGE_LABEL_WIDTH, 32);
         }
 
         @Override
         public void onCloseDocument(PdfWriter writer, Document document) {
-            label(total, Integer.toString(writer.getPageNumber() - 1), fonts.regular(), 8, MUTED,
-                    Element.ALIGN_LEFT, 0, 0);
+            for (int page = 0; page < pageLabels.size(); page++) {
+                label(pageLabels.get(page), "Page " + (page + 1) + " of " + pageLabels.size(),
+                        fonts.regular(), 8, MUTED, Element.ALIGN_RIGHT, PAGE_LABEL_WIDTH, 0);
+            }
         }
 
         private void label(PdfContentByte canvas, String text, BaseFont base, float size, Color color,

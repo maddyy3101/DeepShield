@@ -10,6 +10,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lowagie.text.DocumentException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -22,7 +24,7 @@ import static com.deepshield.report.PdfLayout.Row;
 @Service
 public class PdfReportService {
     private static final String MISSING = "Not recorded";
-    private static final String FORMAT_VERSION = "Report format 1.0";
+    private static final String FORMAT_VERSION = "Report format 1.1";
     private static final int AUDIT_LIMIT = 50;
     private static final int HEATMAP_LIMIT = 8;
     private static final DateTimeFormatter UTC = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss 'UTC'")
@@ -32,6 +34,10 @@ public class PdfReportService {
             "facesDetected", "facesAnalyzed", "inputSize", "threshold", "backboneSource", "binaryHeadSource",
             "frameScores", "faceBoxes", "modelSignal", "artifactScores", "headsUntrained");
     private static final String UNTRAINED_WARNING = "The DFDC classifier head was not loaded; the verdict is not reliable.";
+    private static final Map<String, String> PARAMETER_NAMES = Map.of(
+            "framesAnalyzed", "Frames analysed", "facesAnalyzed", "Faces analysed", "facesDetected", "Faces detected",
+            "mediaType", "Media type", "untrainedLayersUsed", "Untrained layers used", "inputSize", "Input size",
+            "imageWidth", "Image width", "imageHeight", "Image height", "threshold", "Decision threshold");
     private static final List<Statistic> STATISTICS = List.of(
             new Statistic("Brightness deviation", "lighting", Artifact.Type.LIGHTING),
             new Statistic("Frequency energy", "fft", Artifact.Type.FREQUENCY),
@@ -131,10 +137,16 @@ public class PdfReportService {
                 new Row("File size", size(media.getFileSize())),
                 new Row("SHA-256", display(media.getFileHash()), true),
                 new Row("Uploaded at", time(media.getUploadTime())),
-                new Row("Uploaded by", person(media.getUploadedBy(), false, true)),
-                new Row("Duration", decimal(media.getDuration(), " s")),
-                new Row(photo ? "Capture rate (fps)" : "Frame rate", decimal(media.getFps(), " fps")),
-                new Row("Resolution", display(media.getResolution()))));
+                new Row("Uploaded by", person(media.getUploadedBy(), false, true))));
+        var duration = decimal(media.getDuration(), " s");
+        var frameRate = decimal(media.getFps(), " fps");
+        var resolution = display(media.getResolution());
+        if (!MISSING.equals(duration)) rows.add(new Row("Duration", duration));
+        if (!MISSING.equals(frameRate)) rows.add(new Row(photo ? "Capture rate (fps)" : "Frame rate", frameRate));
+        if (!MISSING.equals(resolution)) rows.add(new Row("Resolution", resolution));
+        if (MISSING.equals(duration) && MISSING.equals(frameRate) && MISSING.equals(resolution)) {
+            rows.add(new Row("Media properties", MISSING));
+        }
         if (photo) {
             rows.add(new Row("Image width", display(metrics.get("imageWidth"))));
             rows.add(new Row("Image height", display(metrics.get("imageHeight"))));
@@ -156,7 +168,8 @@ public class PdfReportService {
                 new Row("Backbone", display(metrics.get("backboneSource"))),
                 new Row("Face detector", "MTCNN"),
                 new Row("Input size", photo ? display(metrics.get("inputSize")) : "224 × 224 pixels"),
-                new Row("Decision threshold", photo ? percent(metrics.get("threshold")) : "Highest softmax class score")));
+                photo ? new Row("Decision threshold", percent(metrics.get("threshold")))
+                        : new Row("Predicted class", "The class with the higher probability (no separate threshold)")));
         if (photo) {
             rows.add(new Row("Faces detected", display(metrics.get("facesDetected"))));
             rows.add(new Row("Faces analysed", display(metrics.get("facesAnalyzed"))));
@@ -243,33 +256,46 @@ public class PdfReportService {
             pdf.sectionText("5. Visual evidence", "No visual evidence was produced for this analysis.");
             return;
         }
-        pdf.sectionText("5. Visual evidence", "Warmer colours mark image regions that contributed most to the model’s "
-                + "decision. They show where the model looked, not proof of manipulation.");
-        heatmaps.stream().sorted(Comparator
+        var figures = heatmaps.stream().sorted(Comparator
                 .comparing((Heatmap map) -> scores.get(map.getFrameNumber()),
                         Comparator.nullsLast(Comparator.reverseOrder())).thenComparingInt(Heatmap::getFrameNumber))
-                .limit(HEATMAP_LIMIT).forEach(map -> {
+                .limit(HEATMAP_LIMIT).map(map -> {
                     String caption = label(photo, map.getFrameNumber()) + ", score " + percent(scores.get(map.getFrameNumber()));
-                    pdf.figure(caption, images.original(map.getImagePath()), images.overlay(map.getImagePath()));
-                });
+                    return new PdfLayout.Figure(caption, images.original(map.getImagePath()), images.overlay(map.getImagePath()));
+                }).toList();
+        pdf.figures("5. Visual evidence", "Warmer colours mark image regions that contributed most to the model’s "
+                + "decision. They show where the model looked, not proof of manipulation.", figures);
     }
 
     private void methodology(PdfLayout pdf, boolean photo, Map<String, Object> metrics) {
-        pdf.sectionText("6. Methodology and limitations", "DeepShield uses MTCNN to locate faces and an EfficientNet-B7 "
-                + "classifier designed to use weights trained on the Deepfake Detection Challenge (DFDC) video dataset. "
-                + "The photo pipeline uses the same classifier to score each face crop as a single image.");
-        if ("untrained".equals(metrics.get("binaryHeadSource"))) {
-            pdf.text("This run used an untrained classification head. Its scores are unsuitable for evidentiary conclusions.");
+        String head = display(metrics.get("binaryHeadSource"));
+        boolean trained = photo || "dfdc-trained".equals(head);
+        var paragraphs = new ArrayList<String>();
+        paragraphs.add(trained
+                ? "DeepShield uses MTCNN to locate faces and an EfficientNet-B7 classifier using weights trained "
+                        + "on the Deepfake Detection Challenge (DFDC) video dataset."
+                : "DeepShield uses MTCNN to locate faces and an EfficientNet-B7 backbone.");
+        if ("untrained".equals(head)) {
+            paragraphs.add(UNTRAINED_WARNING);
+        } else if (!trained) {
+            paragraphs.add("The classifier head used for this analysis was not recorded.");
         }
-        pdf.text(photo
-                ? "The highest face score is compared with the configured decision threshold to assign the photo verdict."
-                : "The video pipeline samples the video and scores one face crop per eligible sampled frame. With the DFDC head "
-                        + "loaded, video classification averages the face logits before computing class probabilities. "
-                        + "The highest-scoring crops are selected for review.");
-        pdf.text("Results are probabilistic. The detector can miss fully AI-generated faces, manipulations unlike its "
+        if (photo) {
+            paragraphs.add("The classifier scores each face crop as a single image. The highest face score is "
+                    + "compared with the configured decision threshold to assign the photo verdict.");
+        } else {
+            paragraphs.add("The video pipeline samples the video and scores one face crop per eligible sampled frame. "
+                    + (trained ? "It averages the face logits before computing class probabilities. " : "")
+                    + "The highest-scoring crops are selected for review.");
+            if (trained && Boolean.TRUE.equals(metrics.get("headsUntrained"))) {
+                paragraphs.add("The attribution and temporal heads of the network are untrained and are not used to produce the verdict.");
+            }
+        }
+        paragraphs.add("Results are probabilistic. The detector can miss fully AI-generated faces, manipulations unlike its "
                 + "training data, or manipulation obscured by heavy compression, small faces, or partly hidden faces. "
                 + "The classifier evaluates face crops and is unsuitable for non-face content. "
                 + "A REAL result is not proof of authenticity. Heatmaps explain the model’s decision and do not prove manipulation.");
+        pdf.sectionText("6. Methodology and limitations", paragraphs.toArray(String[]::new));
     }
 
     private void custody(PdfLayout pdf, UUID caseId, UUID reportId) {
@@ -281,7 +307,7 @@ public class PdfReportService {
         }
         var rows = events.stream().limit(AUDIT_LIMIT).map(event -> new String[] {
                 time(event.getCreatedAt()), display(event.getAction()), person(event.getUser(), true, false),
-                display(event.getIpAddress())}).toList();
+                ipAddress(event.getIpAddress())}).toList();
         pdf.grid("7. Chain of custody", new String[] {"Time", "Action", "User / role", "IP address"},
                 new float[] {1.55f, 1.25f, 1.6f, 1}, rows);
         if (events.size() > AUDIT_LIMIT) pdf.text("Audit history truncated after the first 50 matching events.");
@@ -297,19 +323,50 @@ public class PdfReportService {
         int skipped = 0;
         for (var entry : new TreeMap<>(metrics).entrySet()) {
             if (DISPLAYED_METRICS.contains(entry.getKey())) continue;
-            Object value = entry.getValue();
-            String rendered = display(value);
-            if ((value instanceof Collection<?> collection && collection.size() > 20)
-                    || (value instanceof Map<?, ?> map && map.size() > 20) || rendered.length() > 600) {
-                skipped++;
-            } else {
-                rows.add(new Row(entry.getKey(), rendered));
-            }
+            String key = PARAMETER_NAMES.getOrDefault(entry.getKey(), entry.getKey());
+            skipped += appendParameter(rows, key, entry.getValue());
         }
         String heading = "8. Appendix · Technical parameters";
         if (rows.isEmpty()) pdf.sectionText(heading, "No additional technical parameters.");
         else pdf.data(heading, "Parameter", rows);
         if (skipped > 0) pdf.text("Large entries omitted: " + skipped + ".");
+    }
+
+    private static int appendParameter(List<Row> rows, String key, Object value) {
+        if (value instanceof Map<?, ?> map && !map.isEmpty()) {
+            if (map.size() > 20) return 1;
+            int skipped = 0;
+            for (var entry : map.entrySet()) {
+                String subkey = entry.getKey().toString();
+                skipped += appendParameter(rows, key + "." + PARAMETER_NAMES.getOrDefault(subkey, subkey), entry.getValue());
+            }
+            return skipped;
+        }
+        if (value instanceof List<?> list && list.stream().anyMatch(item -> item instanceof Map<?, ?> || item instanceof List<?>)) {
+            if (list.size() > 20) return 1;
+            int skipped = 0;
+            for (int index = 0; index < list.size(); index++) {
+                skipped += appendParameter(rows, key + "." + (index + 1), list.get(index));
+            }
+            return skipped;
+        }
+        if (value instanceof List<?> list && list.size() > 20) return 1;
+        String rendered = parameterValue(value);
+        if (rendered.length() > 600) return 1;
+        rows.add(new Row(key, rendered));
+        return 0;
+    }
+
+    private static String parameterValue(Object value) {
+        if (value instanceof Number number && Double.isFinite(number.doubleValue())) {
+            return new BigDecimal(number.toString()).setScale(4, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+        }
+        if (value instanceof Boolean flag) return flag ? "Yes" : "No";
+        if (value instanceof List<?> list && !list.isEmpty()) {
+            return list.stream().map(PdfReportService::parameterValue).collect(java.util.stream.Collectors.joining(", "));
+        }
+        if (value instanceof Collection<?> || value instanceof Map<?, ?>) return MISSING;
+        return display(value);
     }
 
     private void integrity(PdfLayout pdf, AnalysisResult analysis, Instant generatedAt) {
@@ -326,6 +383,14 @@ public class PdfReportService {
                 new Row("Signature", "________________________________________________"),
                 new Row("Date", "________________________________________________"),
                 new Row("Notes", "________________________________________________\n\n________________________________________________")));
+    }
+
+    private static String ipAddress(String address) {
+        return switch (display(address)) {
+            case "::1", "0:0:0:0:0:0:0:1" -> "::1 (local)";
+            case "127.0.0.1" -> "127.0.0.1 (local)";
+            default -> display(address);
+        };
     }
 
     private static String label(boolean photo, int number) {
