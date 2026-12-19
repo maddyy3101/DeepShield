@@ -2,11 +2,13 @@ package com.deepshield.report;
 
 import com.deepshield.entity.Report;
 import com.deepshield.entity.User;
-import com.deepshield.exception.Exceptions.AnalysisNotFoundException;
 import com.deepshield.exception.Exceptions.StorageException;
+import com.deepshield.exception.Exceptions.VideoNotFoundException;
 import com.deepshield.repository.AnalysisResultRepository;
 import com.deepshield.repository.ReportRepository;
+import com.deepshield.service.AnalysisService;
 import com.deepshield.service.StorageService;
+import com.deepshield.service.VideoService;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ReportService {
     private final ReportRepository reports;
     private final AnalysisResultRepository analyses;
+    private final AnalysisService analysisService;
+    private final VideoService videos;
     private final StorageService storage;
     private final PdfReportService pdf;
     private final TransactionTemplate transactions;
@@ -38,6 +42,7 @@ public class ReportService {
             return transactions.execute(status -> generateIfNeeded(analysisId, requester));
         } catch (DataIntegrityViolationException conflict) {
             // Read the winning row in a new transaction, after the failed insert has rolled back.
+            analysisService.getForReport(analysisId, requester);
             return reports.findByAnalysisResultId(analysisId).flatMap(this::readVerified)
                     .orElseThrow(() -> conflict);
         }
@@ -46,7 +51,8 @@ public class ReportService {
     private Download generateIfNeeded(UUID analysisId, User requester) {
         // All generators take the same database lock before checking or replacing this file.
         var analysis = analyses.lockById(analysisId)
-                .orElseThrow(() -> new AnalysisNotFoundException("Analysis not found"));
+                .orElseThrow(VideoNotFoundException::new);
+        videos.getOwned(analysis.getVideo().getId(), requester);
         var report = reports.findByAnalysisResultId(analysisId).orElseGet(Report::new);
         var existing = readVerified(report);
         if (existing.isPresent()) return existing.get();

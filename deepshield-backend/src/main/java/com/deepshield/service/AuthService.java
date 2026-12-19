@@ -7,6 +7,7 @@ import com.deepshield.repository.*;
 import com.deepshield.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,7 @@ public class AuthService {
 
     @Transactional
     public AuthResponse register(RegisterRequest r) {
+        Role.RoleName roleName = resolveRole(r.role());
         if (users.existsByEmailIgnoreCase(r.email()))
             throw new IllegalArgumentException("Email is already registered");
         var u = new User();
@@ -37,7 +39,6 @@ public class AuthService {
         u.setPassword(encoder.encode(r.password()));
         u.setDesignation(r.designation());
         u.setOrganization(r.organization());
-        Role.RoleName roleName = resolveRole(r.role());
         Role assignedRole = roles.findByName(roleName)
                 .orElseGet(() -> roles.save(new Role(roleName)));
         u.setRole(assignedRole);
@@ -45,8 +46,9 @@ public class AuthService {
         return authResponse(u);
     }
 
+    @Transactional
     public AuthResponse login(LoginRequest r, String ipAddress, String userAgent) {
-        var u = users.findByEmailIgnoreCase(r.email())
+        var u = users.findByEmailIgnoreCaseForUpdate(r.email())
                 .orElseThrow(() -> new IllegalArgumentException("Invalid credentials"));
         if (!encoder.matches(r.password(), u.getPassword()) || u.getStatus() != User.Status.ACTIVE)
             throw new IllegalArgumentException("Invalid credentials");
@@ -54,12 +56,30 @@ public class AuthService {
         return authResponse(u);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = InvalidRefreshTokenException.class)
     public TokenResponse refresh(String raw) {
-        var t = tokens.findByTokenAndRevokedFalse(raw).filter(x -> x.getExpiresAt().isAfter(Instant.now()))
-                .orElseThrow(() -> new IllegalArgumentException("Invalid refresh token"));
+        // Serialize session changes for the account before reading the token's current state.
+        var user = tokens.findUserIdByToken(raw).flatMap(users::findByIdForUpdate)
+                .orElseThrow(InvalidRefreshTokenException::new);
+        var t = tokens.findByToken(raw).orElseThrow(InvalidRefreshTokenException::new);
+        if (t.isRevoked()) {
+            tokens.revokeAllByUser(user);
+            throw new InvalidRefreshTokenException();
+        }
+        if (!t.getExpiresAt().isAfter(Instant.now()) || user.getStatus() != User.Status.ACTIVE) {
+            throw new InvalidRefreshTokenException();
+        }
         t.setRevoked(true);
-        return createToken(t.getUser());
+        return createToken(user);
+    }
+
+    @Transactional
+    public void logout(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return;
+        }
+        tokens.findUserIdByToken(raw).flatMap(users::findByIdForUpdate)
+                .flatMap(user -> tokens.findByToken(raw)).ifPresent(token -> token.setRevoked(true));
     }
 
     /** Issues a password-reset token (stored in DB; in production this would be emailed). */
@@ -78,13 +98,14 @@ public class AuthService {
 
     @Transactional
     public void resetPassword(String token, String newPassword) {
+        var u = resetTokens.findUserIdByToken(token).flatMap(users::findByIdForUpdate)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid or expired reset token"));
         var prt = resetTokens.findByTokenAndUsedFalse(token)
                 .filter(t -> t.getExpiresAt().isAfter(Instant.now()))
                 .orElseThrow(() -> new IllegalArgumentException("Invalid or expired reset token"));
         prt.setUsed(true);
-        var u = prt.getUser();
         u.setPassword(encoder.encode(newPassword));
-        users.save(u);
+        tokens.revokeAllByUser(u);
     }
 
     @Transactional
@@ -96,11 +117,21 @@ public class AuthService {
     }
 
     @Transactional
-    public void changePassword(User u, ChangePasswordRequest r) {
+    public void changePassword(User principal, ChangePasswordRequest r) {
+        var u = users.findByIdForUpdate(principal.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Current password is incorrect"));
         if (!encoder.matches(r.currentPassword(), u.getPassword()))
             throw new IllegalArgumentException("Current password is incorrect");
         u.setPassword(encoder.encode(r.newPassword()));
-        users.save(u);
+        tokens.revokeAllByUser(u);
+    }
+
+    @Scheduled(cron = "0 0 3 * * *")
+    @Transactional
+    public void cleanUpTokens() {
+        Instant now = Instant.now();
+        tokens.deleteExpired(now);
+        resetTokens.deleteExpiredOrUsed(now);
     }
 
     public UserResponse profile(User u) {
@@ -122,8 +153,14 @@ public class AuthService {
     }
 
     private Role.RoleName resolveRole(String role) {
-        if ("ADMIN".equalsIgnoreCase(role)) return Role.RoleName.ADMIN;
+        if (role == null || "INVESTIGATOR".equalsIgnoreCase(role)) return Role.RoleName.INVESTIGATOR;
         if ("ANALYST".equalsIgnoreCase(role)) return Role.RoleName.ANALYST;
-        return Role.RoleName.INVESTIGATOR;
+        throw new IllegalArgumentException("Invalid role");
+    }
+
+    private static final class InvalidRefreshTokenException extends IllegalArgumentException {
+        private InvalidRefreshTokenException() {
+            super("Invalid refresh token");
+        }
     }
 }

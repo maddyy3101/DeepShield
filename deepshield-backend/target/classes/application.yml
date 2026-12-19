@@ -26,7 +26,7 @@ app:
     email: "${BOOTSTRAP_ADMIN_EMAIL:admin@deepshield.io}"
     password: "${BOOTSTRAP_ADMIN_PASSWORD:Admin@123}"
   jwt:
-    secret: "${JWT_SECRET:change-this-to-a-32-byte-minimum-production-secret-key}"
+    secret: "${JWT_SECRET:}"
     access-expiration: 900000
     refresh-expiration: 604800000
   storage:

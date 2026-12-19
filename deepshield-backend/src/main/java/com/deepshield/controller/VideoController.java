@@ -1,5 +1,6 @@
 package com.deepshield.controller;
 
+import com.deepshield.client.InferenceDtos.Progress;
 import com.deepshield.dto.ApiDtos.*;
 import com.deepshield.entity.User;
 import com.deepshield.service.*;
@@ -31,8 +32,8 @@ public class VideoController {
     }
 
     @GetMapping("/{id}")
-    public VideoResponse get(@PathVariable UUID id) {
-        return videos.getResponse(id);
+    public VideoResponse get(@PathVariable UUID id, @AuthenticationPrincipal User user) {
+        return videos.getResponse(id, user);
     }
 
     @DeleteMapping("/{id}")
@@ -48,6 +49,11 @@ public class VideoController {
         return analysis.analyze(id, user, request.getRemoteAddr(), request.getHeader("User-Agent"), requestId == null ? UUID.randomUUID().toString() : requestId);
     }
 
+    @GetMapping("/{id}/progress")
+    public Progress progress(@PathVariable UUID id, @AuthenticationPrincipal User user, @RequestParam String requestId) {
+        return analysis.progress(id, user, requestId);
+    }
+
     @PostMapping("/{id}/analysis/photo-metrics")
     @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','ANALYST')")
     public List<ArtifactResponse> calculatePhotoMetrics(@PathVariable UUID id, @AuthenticationPrincipal User user) {
@@ -56,7 +62,7 @@ public class VideoController {
 
     /** Frontend calls GET /api/videos/{videoId}/analysis to fetch the analysis for a video. */
     @GetMapping("/{id}/analysis")
-    public AnalysisResponse getAnalysis(@PathVariable UUID id) {
-        return analysis.getByVideoId(id);
+    public AnalysisResponse getAnalysis(@PathVariable UUID id, @AuthenticationPrincipal User user) {
+        return analysis.getByVideoId(id, user);
     }
 }

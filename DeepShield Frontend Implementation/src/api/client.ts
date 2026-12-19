@@ -21,13 +21,24 @@ axiosInstance.interceptors.request.use((config) => {
   return config;
 });
 
-let isRefreshing = false;
-let failedQueue: Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }> = [];
+let pendingRefresh: { token: string; result: Promise<TokenResponse> } | undefined;
 
-const processQueue = (error: unknown, token: string | null) => {
-  failedQueue.forEach((p) => (error ? p.reject(error) : p.resolve(token)));
-  failedQueue = [];
-};
+function refreshSession(refreshToken: string): Promise<TokenResponse> {
+  if (pendingRefresh?.token === refreshToken) return pendingRefresh.result;
+
+  const result = authApi.refreshToken(refreshToken).then((tokens) => {
+    if (sessionStorage.getItem('refreshToken') !== refreshToken) {
+      void authApi.logout(tokens.refreshToken).catch(() => {});
+      throw new Error('The session changed during refresh');
+    }
+    useAuthStore.getState().updateTokens(tokens);
+    return tokens;
+  }).finally(() => {
+    if (pendingRefresh?.result === result) pendingRefresh = undefined;
+  });
+  pendingRefresh = { token: refreshToken, result };
+  return result;
+}
 
 axiosInstance.interceptors.response.use(
   (res) => res,
@@ -36,17 +47,13 @@ axiosInstance.interceptors.response.use(
     const isAuthRequest = original?.url?.startsWith('/api/auth/');
     const isReportDownload = original?.url?.startsWith('/api/reports/');
     if (error.response?.status === 401 && original && !original._retry && !isAuthRequest) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => failedQueue.push({ resolve, reject }))
-          .then((token) => { original.headers.Authorization = `Bearer ${token}`; return axiosInstance(original); })
-          .catch((e) => Promise.reject(e));
-      }
       original._retry = true;
-      isRefreshing = true;
+      const accessToken = sessionStorage.getItem('accessToken');
+      if (accessToken && original.headers.Authorization !== `Bearer ${accessToken}`) {
+        return axiosInstance(original);
+      }
       const refreshToken = sessionStorage.getItem('refreshToken');
       if (!refreshToken) {
-        processQueue(error, null);
-        isRefreshing = false;
         if (!isReportDownload) {
           useAuthStore.getState().logout();
           window.location.assign('/login');
@@ -54,20 +61,14 @@ axiosInstance.interceptors.response.use(
         return Promise.reject(error);
       }
       try {
-        const { data } = await axiosInstance.post<TokenResponse>('/api/auth/refresh', { refreshToken });
-        sessionStorage.setItem('accessToken', data.accessToken);
-        processQueue(null, data.accessToken);
-        original.headers.Authorization = `Bearer ${data.accessToken}`;
+        await refreshSession(refreshToken);
         return axiosInstance(original);
       } catch (e) {
-        processQueue(e, null);
-        if (!isReportDownload) {
+        if (!isReportDownload && sessionStorage.getItem('refreshToken') === refreshToken) {
           useAuthStore.getState().logout();
           window.location.assign('/login');
         }
         return Promise.reject(isReportDownload ? error : e);
-      } finally {
-        isRefreshing = false;
       }
     }
     return Promise.reject(error);
@@ -86,6 +87,9 @@ export const authApi = {
   async refreshToken(refreshToken: string): Promise<TokenResponse> {
     const { data } = await axiosInstance.post('/api/auth/refresh', { refreshToken });
     return data;
+  },
+  async logout(refreshToken: string): Promise<void> {
+    await axiosInstance.post('/api/auth/logout', { refreshToken });
   },
   async requestPasswordReset(email: string): Promise<void> {
     await axiosInstance.post('/api/auth/forgot-password', { email });
@@ -112,9 +116,9 @@ export const videosApi = {
     const { data } = await axiosInstance.post(`/api/videos/${videoId}/analyze`, undefined, { headers: { 'X-Inference-Request-Id': requestId } });
     return data;
   },
-  async getInferenceProgress(requestId: string): Promise<{ percent: number; stage: string }> {
-    const base = import.meta.env.VITE_INFERENCE_URL ?? 'http://localhost:8000';
-    return (await axios.get(`${base}/api/progress/${requestId}`)).data;
+  async getInferenceProgress(videoId: string, requestId: string): Promise<{ percent: number; stage: string }> {
+    const { data } = await axiosInstance.get(`/api/videos/${videoId}/progress`, { params: { requestId } });
+    return data;
   },
   async getAnalysis(videoId: string): Promise<AnalysisResponse | null> {
     try {
@@ -156,6 +160,12 @@ export const adminApi = {
 };
 
 export const reportsApi = {
+  async loadHeatmap(analysisId: string, index: number, original: boolean, signal: AbortSignal): Promise<Blob> {
+    const { data } = await axiosInstance.get<Blob>(`/api/analysis/${analysisId}/heatmaps/${index}`, {
+      params: { original }, responseType: 'blob', signal,
+    });
+    return data;
+  },
   async downloadPdf(analysisId: string): Promise<{ blob: Blob; disposition?: string }> {
     try {
       const { data, headers } = await axiosInstance.get<Blob>(`/api/reports/${analysisId}/pdf`, {

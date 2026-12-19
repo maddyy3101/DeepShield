@@ -121,6 +121,8 @@ export VITE_BACKEND_URL="${VITE_BACKEND_URL:-http://localhost:${backend_port}}"
 export VITE_USE_MOCK_API="${VITE_USE_MOCK_API:-false}"
 export VITE_PORT="$frontend_port"
 export INFERENCE_URL="${INFERENCE_URL:-http://localhost:${inference_port}}"
+export INFERENCE_HEATMAP_DIR="${INFERENCE_HEATMAP_DIR:-${HEATMAP_DIR:-$INFERENCE_DIR/heatmaps}}"
+export HEATMAP_DIR="${HEATMAP_DIR:-$INFERENCE_HEATMAP_DIR}"
 
 frontend_runner=""
 backend_runner=""
@@ -217,7 +219,8 @@ bash -lc "cd \"$BACKEND_DIR\" && export SERVER_PORT=\"$backend_port\" && $backen
 backend_pid=$!
 
 echo "Starting inference service on port ${inference_port}"
-bash -lc "cd \"$INFERENCE_DIR\" && exec $inference_runner app.main:app --host 0.0.0.0 --port $inference_port" >"$INFERENCE_LOG" 2>&1 &
+bash -lc 'cd "$1" && exec "$2" app.main:app --host "${INFERENCE_HOST:-0.0.0.0}" --port "$3"' \
+  bash "$INFERENCE_DIR" "$inference_runner" "$inference_port" >"$INFERENCE_LOG" 2>&1 &
 inference_pid=$!
 
 echo "Starting frontend on port ${frontend_port}"

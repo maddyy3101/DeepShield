@@ -39,15 +39,16 @@ public class AnalysisService {
 
     @Transactional
     public AnalysisResponse analyze(UUID videoId, User user, String ipAddress, String userAgent, String requestId) {
-        var v = videoService.get(videoId);
+        var v = videoService.getOwned(videoId, user);
         v.setAnalysisStatus(Video.AnalysisStatus.PROCESSING);
         long start = System.currentTimeMillis();
         try {
             Path file = Paths.get(v.getFilePath());
             boolean image = v.getMediaType() == Video.MediaType.IMAGE;
+            String inferenceRequestId = progressId(videoId, requestId);
             InferenceDtos.Response response = image
-                    ? client.analyzeImage(file, requestId)
-                    : client.analyze(file, requestId);
+                    ? client.analyzeImage(file, inferenceRequestId)
+                    : client.analyze(file, inferenceRequestId);
             var r = new AnalysisResult();
             r.setVideo(v);
             r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));
@@ -85,14 +86,18 @@ public class AnalysisService {
         }
     }
 
+    public InferenceDtos.Progress progress(UUID videoId, User user, String requestId) {
+        videoService.getOwned(videoId, user);
+        return client.progress(progressId(videoId, requestId));
+    }
+
+    private String progressId(UUID videoId, String requestId) {
+        return videoId + "-" + requestId;
+    }
+
     @Transactional
     public List<ArtifactResponse> calculatePhotoMetrics(UUID videoId, User user) {
-        var video = videoService.get(videoId);
-        boolean admin = user != null && user.getRole() != null && user.getRole().getName() == Role.RoleName.ADMIN;
-        if (video.getStatus() == Video.Status.DELETED ||
-                (!admin && (user == null || !Objects.equals(video.getUploadedBy().getId(), user.getId())))) {
-            throw new VideoNotFoundException();
-        }
+        var video = videoService.getOwned(videoId, user);
         if (video.getMediaType() != Video.MediaType.IMAGE) {
             throw new IllegalArgumentException("Visual measurements are only available for photos");
         }
@@ -138,12 +143,34 @@ public class AnalysisService {
         }
     }
 
-    public AnalysisResponse get(UUID id) {
-        return toResponse(results.findById(id).orElseThrow(() -> new AnalysisNotFoundException("Analysis not found")));
+    @Transactional(readOnly = true)
+    public ReportData getForReport(UUID id, User user) {
+        var result = findReport(id);
+        var video = videoService.getOwned(result.getVideo().getId(), user);
+        return new ReportData(video, toResponse(result));
+    }
+
+    public record ReportData(Video video, AnalysisResponse response) {}
+
+    @Transactional(readOnly = true)
+    public String getHeatmapPath(UUID analysisId, int index, User user) {
+        var result = findReport(analysisId);
+        videoService.getOwned(result.getVideo().getId(), user);
+        var images = heatmaps.findByAnalysisResultIdOrderByFrameNumberAscIdAsc(analysisId);
+        if (index < 0 || index >= images.size()) {
+            throw new VideoNotFoundException();
+        }
+        return images.get(index).getImagePath();
+    }
+
+    private AnalysisResult findReport(UUID analysisId) {
+        return results.findById(analysisId).orElseThrow(VideoNotFoundException::new);
     }
 
     /** Returns the analysis for a given video ID (used by GET /api/videos/{id}/analysis). */
-    public AnalysisResponse getByVideoId(UUID videoId) {
+    @Transactional(readOnly = true)
+    public AnalysisResponse getByVideoId(UUID videoId, User user) {
+        videoService.getOwned(videoId, user);
         return toResponse(results.findByVideoId(videoId)
                 .orElseThrow(() -> new AnalysisNotFoundException("No analysis found for this video")));
     }
@@ -152,7 +179,7 @@ public class AnalysisService {
         var artifactResponses = artifacts.findByAnalysisResultId(analysis.getId()).stream()
                 .map(artifactMapper::toResponse)
                 .toList();
-        var heatmapResponses = heatmaps.findByAnalysisResultId(analysis.getId()).stream()
+        var heatmapResponses = heatmaps.findByAnalysisResultIdOrderByFrameNumberAscIdAsc(analysis.getId()).stream()
                 .map(heatmapMapper::toResponse)
                 .toList();
         return analysisResultMapper.toResponse(analysis, artifactResponses, heatmapResponses);

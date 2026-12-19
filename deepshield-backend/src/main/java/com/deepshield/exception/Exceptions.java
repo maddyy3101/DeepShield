@@ -34,6 +34,14 @@ public final class Exceptions {
         }
     }
 
+    public static class RateLimitExceededException extends RuntimeException {
+        public static final String MESSAGE = "Rate limit exceeded. Please try again later.";
+
+        public RateLimitExceededException() {
+            super(MESSAGE);
+        }
+    }
+
     public static class StorageException extends RuntimeException {
         public StorageException(String m, Throwable t) {
             super(m, t);

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { UserResponse, TokenResponse } from '../types/api';
+import { authApi } from '../api/client';
 
 export type UserType = 'individual' | 'organization' | 'admin';
 
@@ -10,6 +11,7 @@ interface AuthState {
   isAuthenticated: boolean;
   userType: UserType | null;
   setAuth: (user: UserResponse, tokens: TokenResponse, userType: UserType) => void;
+  updateTokens: (tokens: TokenResponse) => void;
   logout: () => void;
 }
 
@@ -53,8 +55,16 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ user, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, isAuthenticated: true, userType });
   },
 
+  updateTokens: ({ accessToken, refreshToken }) => {
+    sessionStorage.setItem('accessToken', accessToken);
+    sessionStorage.setItem('refreshToken', refreshToken);
+    set({ accessToken, refreshToken });
+  },
+
   logout: () => {
+    const refreshToken = sessionStorage.getItem('refreshToken');
     sessionStorage.clear();
     set(signedOut);
+    if (refreshToken) void authApi.logout(refreshToken).catch(() => {});
   },
 }));

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { videosApi } from '../api/client';
 import { getErrorMessage } from '../api/errorMessage';
-import type { ArtifactResponse, HeatmapResponse } from '../types/api';
+import type { ArtifactResponse } from '../types/api';
 
 const measurements = [
   { type: 'LIGHTING', name: 'Lighting', description: 'How far average face brightness is from midtone.' },
@@ -11,12 +11,13 @@ const measurements = [
 ];
 
 type Props = {
+  analysisId: string;
   videoId: string;
   artifacts: ArtifactResponse[];
-  heatmaps: HeatmapResponse[];
+  heatmapCount: number;
 };
 
-export function PhotoMetrics({ videoId, artifacts, heatmaps }: Props) {
+export function PhotoMetrics({ analysisId, videoId, artifacts, heatmapCount }: Props) {
   const [calculated, setCalculated] = useState<ArtifactResponse[] | null>(null);
   const [error, setError] = useState('');
   const [local, setLocal] = useState(false);
@@ -40,7 +41,7 @@ export function PhotoMetrics({ videoId, artifacts, heatmaps }: Props) {
         if (missingRoute || status === 500 || status === 503) {
           try {
             const { measurePhotoCrops } = await import('../api/measurePhotoCrops');
-            const result = await measurePhotoCrops(heatmaps, controller.signal);
+            const result = await measurePhotoCrops(analysisId, heatmapCount, controller.signal);
             if (controller.signal.aborted) return;
             setCalculated(result);
             setLocal(true);
@@ -55,7 +56,7 @@ export function PhotoMetrics({ videoId, artifacts, heatmaps }: Props) {
       },
     );
     return () => controller.abort();
-  }, [attempt, hasMetrics, heatmaps, videoId]);
+  }, [analysisId, attempt, hasMetrics, heatmapCount, videoId]);
 
   return (
     <section className="mb-6 rounded-2xl bg-bg-surface border border-border-subtle p-5">

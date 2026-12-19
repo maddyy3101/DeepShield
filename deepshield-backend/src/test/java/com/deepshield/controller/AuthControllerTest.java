@@ -2,6 +2,7 @@ package com.deepshield.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -40,6 +41,7 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token.accessToken").value("access"))
                 .andExpect(jsonPath("$.user.email").value("user@example.com"));
+        verify(rateLimitFilter).checkLogin("127.0.0.1", "user@example.com");
     }
 
     @Test

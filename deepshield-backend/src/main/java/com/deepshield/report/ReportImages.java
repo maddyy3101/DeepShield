@@ -1,12 +1,16 @@
 package com.deepshield.report;
 
-import com.deepshield.client.InferenceClient;
+import com.deepshield.exception.Exceptions.StorageException;
+import com.deepshield.exception.Exceptions.VideoNotFoundException;
+import com.deepshield.service.StorageService;
 import com.lowagie.text.Image;
 import java.awt.Color;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Optional;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -18,14 +22,26 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ReportImages {
     private static final int MAX_WIDTH = 600;
-    private final InferenceClient inference;
+    private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+    private final StorageService storage;
 
     Optional<Image> overlay(String path) {
-        return inference.fetchImage(path).flatMap(this::resize);
+        return load(path, false);
     }
 
     Optional<Image> original(String path) {
-        return inference.fetchOriginalImage(path).flatMap(this::resize);
+        return load(path, true);
+    }
+
+    private Optional<Image> load(String path, boolean original) {
+        if (path == null) return Optional.empty();
+        try (var input = Files.newInputStream(storage.heatmap(path, original))) {
+            byte[] bytes = input.readNBytes(MAX_IMAGE_BYTES + 1);
+            if (bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) return Optional.empty();
+            return resize(bytes);
+        } catch (IOException | VideoNotFoundException | StorageException e) {
+            return Optional.empty();
+        }
     }
 
     private Optional<Image> resize(byte[] bytes) {

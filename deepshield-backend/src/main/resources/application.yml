@@ -26,22 +26,25 @@ app:
     email: "${BOOTSTRAP_ADMIN_EMAIL:admin@deepshield.io}"
     password: "${BOOTSTRAP_ADMIN_PASSWORD:Admin@123}"
   jwt:
-    secret: "${JWT_SECRET:change-this-to-a-32-byte-minimum-production-secret-key}"
+    secret: "${JWT_SECRET:}"
     access-expiration: 900000
     refresh-expiration: 604800000
   storage:
     video-dir: "${VIDEO_DIR:./uploads/videos}"
     report-dir: "${REPORT_DIR:./uploads/reports}"
-    heatmap-dir: "${HEATMAP_DIR:./uploads/heatmaps}"
+    heatmap-dir: "${HEATMAP_DIR:../deepshield-inference/heatmaps}"
   inference:
+    api-key: "${INFERENCE_API_KEY:}"
     base-url: "${INFERENCE_URL:http://localhost:8000}"
     connect-timeout: 5s
     read-timeout: 5m
     retries: 2
   cors:
     allowed-origins: "${CORS_ORIGINS:http://localhost:8443,http://localhost:5173,http://localhost:3000}"
+    allow-localhost: "${CORS_ALLOW_LOCALHOST:true}"
   rate-limit:
     requests-per-minute: "${RATE_LIMIT_REQUESTS_PER_MINUTE:20}"
+    sensitive-requests-per-minute: "${RATE_LIMIT_SENSITIVE_REQUESTS_PER_MINUTE:5}"
 management:
   endpoints:
     web:

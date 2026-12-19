@@ -1,5 +1,5 @@
-import type { ArtifactResponse, HeatmapResponse } from '../types/api';
-import { originalImageUrl } from './heatmapImages';
+import type { ArtifactResponse } from '../types/api';
+import { reportsApi } from './client';
 
 const SIZE = 224;
 const BLOCK_SIZE = 8;
@@ -41,11 +41,8 @@ function highFrequencyEnergy(gray: Float64Array) {
   return energy / count;
 }
 
-async function measureCrop(heatmap: HeatmapResponse, signal: AbortSignal) {
-  const response = await fetch(originalImageUrl(heatmap.imagePath), { signal });
-  if (!response.ok) throw new Error('An original face crop is missing from this report.');
-
-  const bitmap = await createImageBitmap(await response.blob());
+async function measureCrop(analysisId: string, index: number, signal: AbortSignal) {
+  const bitmap = await createImageBitmap(await reportsApi.loadHeatmap(analysisId, index, true, signal));
   const canvas = document.createElement('canvas');
   canvas.width = SIZE;
   canvas.height = SIZE;
@@ -90,9 +87,9 @@ async function measureCrop(heatmap: HeatmapResponse, signal: AbortSignal) {
   };
 }
 
-export async function measurePhotoCrops(heatmaps: HeatmapResponse[], signal: AbortSignal): Promise<ArtifactResponse[]> {
-  if (!heatmaps.length) throw new Error('This report has no original face crops to measure.');
-  const crops = await Promise.all(heatmaps.map((heatmap) => measureCrop(heatmap, signal)));
+export async function measurePhotoCrops(analysisId: string, heatmapCount: number, signal: AbortSignal): Promise<ArtifactResponse[]> {
+  if (!heatmapCount) throw new Error('This report has no original face crops to measure.');
+  const crops = await Promise.all(Array.from({ length: heatmapCount }, (_, index) => measureCrop(analysisId, index, signal)));
   const types = ['LIGHTING', 'FACE_BLENDING', 'FREQUENCY'] as const;
   return types.map((type) => {
     const confidence = Math.min(1, crops.reduce((sum, crop) => sum + crop[type], 0) / crops.length);

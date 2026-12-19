@@ -26,6 +26,7 @@ import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,9 +34,14 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:reports;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE")
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:reports;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE",
+        "app.rate-limit.sensitive-requests-per-minute=100"
+})
 @AutoConfigureMockMvc
 class ReportIntegrationTest {
     @Autowired private MockMvc mvc;
@@ -43,6 +49,12 @@ class ReportIntegrationTest {
     @Autowired private ReportRepository reports;
     @Autowired private AuditLogRepository audit;
     @MockBean private InferenceClient inference;
+    @TempDir static Path heatmaps;
+
+    @DynamicPropertySource
+    static void reportStorage(DynamicPropertyRegistry registry) {
+        registry.add("app.storage.heatmap-dir", () -> heatmaps.toString());
+    }
 
     @Test
     void returnsPdfWithStableBytesAndRegeneratesMissingOrCorruptFile() throws Exception {
@@ -95,10 +107,10 @@ class ReportIntegrationTest {
         String token = register();
         UUID id = UUID.randomUUID();
         mvc.perform(get("/api/reports/{id}/pdf", id).header("Authorization", token))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("Analysis not found"));
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("Video not found"));
         mvc.perform(get("/api/videos/{id}/analysis", id).header("Authorization", token))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("No analysis found for this video"));
-        mvc.perform(get("/api/reports/{id}/pdf", id)).andExpect(status().isForbidden());
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.message").value("Video not found"));
+        mvc.perform(get("/api/reports/{id}/pdf", id)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -108,8 +120,8 @@ class ReportIntegrationTest {
         var numbers = List.of(12, 48, 79, 85, 99);
         var paths = numbers.stream().map(number -> path + String.format(Locale.ROOT, "%04d.png", number)).toList();
         for (String image : paths) {
-            when(inference.fetchImage(image)).thenReturn(Optional.of(png));
-            when(inference.fetchOriginalImage(image)).thenReturn(Optional.of(png));
+            writeHeatmap(image, png);
+            writeHeatmap(image.replace(".png", "_original.png"), png);
         }
         var fixture = fixture("video.mp4", false, new Response("FAKE", 0.87, paths,
                 numbers, Map.of("lighting", true),
@@ -130,9 +142,11 @@ class ReportIntegrationTest {
         assertTrue(text.contains("Frame 48, score 91.2%"));
         assertTrue(text.indexOf("Frame 48, score") < text.indexOf("Frame 79, score"));
         assertTrue(text.contains("Original crop") && text.contains("Grad-CAM overlay"));
+        assertFalse(text.contains("Image unavailable"));
         assertTrue(text.contains("Large entries omitted: 1"));
         String appendix = text.substring(text.indexOf("8. Appendix"), text.indexOf("9. Integrity"));
-        assertTrue(appendix.matches(".*extra\\.enabled\\s*Yes.*extra\\.precision\\s*0\\.1449.*"), appendix);
+        assertTrue(appendix.matches(".*extra\\.enabled\\s*Yes.*"), appendix);
+        assertTrue(appendix.matches(".*extra\\.precision\\s*0\\.1449.*"), appendix);
         assertTrue(appendix.matches(".*Brightness deviation\\s*0\\.63.*Frequency energy\\s*0\\.40.*Frame-score variability\\s*0\\.12.*Brightness variability\\s*0\\.30.*Blend of frequency and score variability\\s*0\\.29.*"), appendix);
         assertFalse(appendix.contains("{") || appendix.contains("=") || appendix.contains("artifactScores")
                 || appendix.contains("modelSignal") || appendix.contains("headsUntrained"), appendix);
@@ -156,7 +170,7 @@ class ReportIntegrationTest {
     void photoReportContainsFaceScoresAndWrapsUnicodeFileName() throws Exception {
         String filename = "தமிழ் हिन्दी Пример-" + "x".repeat(175) + "-end.png";
         String path = "heatmaps/" + UUID.randomUUID() + "/face_";
-        when(inference.fetchImage(path + "0000.png")).thenReturn(Optional.of(testImage()));
+        writeHeatmap(path + "0000.png", testImage());
         var fixture = fixture(filename, true, new Response("REAL", 0.87,
                 List.of(path + "0000.png", path + "0001.png"), List.of(0, 1), Map.of("lighting", true),
                 Map.of("facesAnalyzed", 2, "facesDetected", 2, "imageWidth", 800, "imageHeight", 400,
@@ -265,6 +279,12 @@ class ReportIntegrationTest {
         } finally {
             reader.close();
         }
+    }
+
+    private static void writeHeatmap(String key, byte[] png) throws Exception {
+        Path destination = heatmaps.resolve(key.substring("heatmaps/".length()));
+        Files.createDirectories(destination.getParent());
+        Files.write(destination, png);
     }
 
     private String checkReport(Fixture fixture, MockHttpServletResponse response, String verdict) throws Exception {

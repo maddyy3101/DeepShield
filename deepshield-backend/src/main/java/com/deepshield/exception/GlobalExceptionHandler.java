@@ -1,6 +1,7 @@
 package com.deepshield.exception;
 
 import org.springframework.http.*;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -15,6 +16,18 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({ Exceptions.VideoNotFoundException.class, Exceptions.AnalysisNotFoundException.class })
     @ResponseStatus(HttpStatus.NOT_FOUND)
     Map<String, Object> notFound(Exception e) {
+        return body(e.getMessage());
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    Map<String, Object> forbidden() {
+        return body("You do not have permission to perform this action");
+    }
+
+    @ExceptionHandler(Exceptions.RateLimitExceededException.class)
+    @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
+    Map<String, Object> rateLimited(Exception e) {
         return body(e.getMessage());
     }
 

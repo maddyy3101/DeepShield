@@ -3,6 +3,9 @@ package com.deepshield.client;
 import java.util.*;
 
 public final class InferenceDtos {
+    public record Progress(int percent, String stage, Boolean failed) {
+    }
+
     private InferenceDtos() {
     }
 

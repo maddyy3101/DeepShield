@@ -1,11 +1,13 @@
 package com.deepshield.client;
 
 import com.deepshield.client.InferenceDtos.PhotoMeasurements;
+import com.deepshield.client.InferenceDtos.Progress;
 import com.deepshield.client.InferenceDtos.Response;
 import com.deepshield.exception.Exceptions.AnalysisFailedException;
 import com.deepshield.exception.Exceptions.MediaNotAnalysableException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
@@ -14,72 +16,44 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.*;
 import org.springframework.util.*;
-import java.io.IOException;
-import java.net.HttpURLConnection;
-import java.net.URI;
 import java.nio.file.*;
-import java.util.Optional;
-import java.util.regex.Pattern;
 import java.util.UUID;
 
 @Component
+@Slf4j
 public class InferenceClient {
-    private static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-    private static final Pattern HEATMAP_PATH = Pattern.compile(
-            "heatmaps/[0-9a-fA-F-]{36}/(?:frame|face)_[0-9]{4}\\.png");
     private final RestClient client;
-    private final URI imageBase;
     private final int retries;
     private final ObjectMapper json = new ObjectMapper();
 
     @Autowired
-    public InferenceClient(@Value("${app.inference.base-url}") String url, @Value("${app.inference.retries}") int r) {
-        var requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(5_000);
-        requestFactory.setReadTimeout(300_000);
-        client = RestClient.builder().baseUrl(url).requestFactory(requestFactory).build();
-        imageBase = URI.create(url.endsWith("/") ? url : url + "/");
-        retries = r;
+    public InferenceClient(@Value("${app.inference.base-url}") String url,
+            @Value("${app.inference.retries}") int retries, @Value("${app.inference.api-key:}") String key) {
+        this(restClientBuilder(url), retries, key);
     }
 
-    InferenceClient(RestClient client, int retries) {
-        this.client = client;
-        this.imageBase = null;
+    InferenceClient(RestClient.Builder builder, int retries, String key) {
+        if (key.isEmpty()) {
+            log.warn("INFERENCE_API_KEY is unset. Backend inference requests will be sent without an internal key.");
+        } else {
+            builder.defaultHeader("X-Internal-Key", key);
+        }
+        this.client = builder.build();
         this.retries = retries;
     }
 
-    public Optional<byte[]> fetchImage(String relativePath) {
-        return fetchImage(relativePath, false);
+    private static RestClient.Builder restClientBuilder(String url) {
+        var requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(5_000);
+        requestFactory.setReadTimeout(300_000);
+        return RestClient.builder().baseUrl(url).requestFactory(requestFactory);
     }
 
-    public Optional<byte[]> fetchOriginalImage(String relativePath) {
-        return fetchImage(relativePath, true);
-    }
-
-    private Optional<byte[]> fetchImage(String relativePath, boolean original) {
-        if (imageBase == null || relativePath == null || !HEATMAP_PATH.matcher(relativePath).matches()) {
-            return Optional.empty();
-        }
-        String path = original ? relativePath.substring(0, relativePath.length() - 4) + "_original.png" : relativePath;
+    public Progress progress(String requestId) {
         try {
-            var connection = (HttpURLConnection) imageBase.resolve(path).toURL().openConnection();
-            try {
-                connection.setInstanceFollowRedirects(false);
-                connection.setConnectTimeout(3_000);
-                connection.setReadTimeout(10_000);
-                if (connection.getResponseCode() != HttpURLConnection.HTTP_OK
-                        || connection.getContentLengthLong() > MAX_IMAGE_BYTES) {
-                    return Optional.empty();
-                }
-                try (var input = connection.getInputStream()) {
-                    byte[] bytes = input.readNBytes(MAX_IMAGE_BYTES + 1);
-                    return bytes.length > 0 && bytes.length <= MAX_IMAGE_BYTES ? Optional.of(bytes) : Optional.empty();
-                }
-            } finally {
-                connection.disconnect();
-            }
-        } catch (IOException | RuntimeException e) {
-            return Optional.empty();
+            return client.get().uri("/api/progress/{id}", requestId).retrieve().body(Progress.class);
+        } catch (RestClientException e) {
+            throw new AnalysisFailedException("Inference service unavailable", e);
         }
     }
 
@@ -114,6 +88,9 @@ public class InferenceClient {
                 return client.post().uri(endpoint).header("X-Inference-Request-Id", requestId)
                         .contentType(MediaType.MULTIPART_FORM_DATA).body(body).retrieve().body(responseType);
             } catch (HttpClientErrorException e) {
+                if (e.getStatusCode() == HttpStatus.UNAUTHORIZED || e.getStatusCode() == HttpStatus.FORBIDDEN) {
+                    throw new AnalysisFailedException("Inference service rejected the internal key", e);
+                }
                 throw new MediaNotAnalysableException(imageErrorDetail(e));
             } catch (ResourceAccessException | HttpServerErrorException e) {
                 last = e;

@@ -71,7 +71,7 @@ public class PdfReportService {
         UUID id = analysis.getId();
         boolean photo = media.getMediaType() == Video.MediaType.IMAGE;
         Map<String, Object> metrics = analysis.metricsAsMap(json);
-        List<Heatmap> storedMaps = heatmaps.findByAnalysisResultId(id);
+        List<Heatmap> storedMaps = heatmaps.findByAnalysisResultIdOrderByFrameNumberAscIdAsc(id);
         var scores = scores(metrics, storedMaps);
         var output = new ByteArrayOutputStream();
         try (var pdf = new PdfLayout(fonts, output, id.toString().substring(0, 8), time(generatedAt),

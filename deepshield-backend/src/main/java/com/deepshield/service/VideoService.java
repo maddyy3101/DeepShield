@@ -66,17 +66,27 @@ public class VideoService {
                 .toList();
     }
 
-    public Video get(UUID id) {
-        return videos.findById(id).orElseThrow(VideoNotFoundException::new);
+    @Transactional(readOnly = true)
+    public Video getOwned(UUID id, User user) {
+        var video = videos.findById(id).orElseThrow(VideoNotFoundException::new);
+        if (user == null || video.getStatus() == Video.Status.DELETED) {
+            throw new VideoNotFoundException();
+        }
+        boolean admin = user.getRole() != null && user.getRole().getName() == Role.RoleName.ADMIN;
+        if (!admin && !video.getUploadedBy().getId().equals(user.getId())) {
+            throw new VideoNotFoundException();
+        }
+        return video;
     }
 
-    public VideoResponse getResponse(UUID id) {
-        return videoMapper.toResponse(get(id));
+    @Transactional(readOnly = true)
+    public VideoResponse getResponse(UUID id, User user) {
+        return videoMapper.toResponse(getOwned(id, user));
     }
 
     @Transactional
     public void delete(UUID id, User user, String ipAddress, String userAgent) {
-        var v = get(id);
+        var v = getOwned(id, user);
         storage.delete(v.getFilePath());
         v.setStatus(Video.Status.DELETED);
         videos.save(v);
