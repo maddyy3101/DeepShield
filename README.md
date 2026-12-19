@@ -30,23 +30,23 @@ The normal investigator workflow is intentionally synchronous from the browser's
 2. Browser stores access + refresh tokens in sessionStorage
 3. User selects a video and uploads it to Spring Boot
 4. Spring validates the extension, hashes the bytes, stores the file, and creates a video record
-5. Browser creates a request ID and starts polling /api/progress/{requestId}
+5. Browser creates a request ID and polls /api/videos/{id}/progress?requestId={requestId}
 6. Browser asks Spring to analyze the stored video
 7. Spring sends the file to FastAPI as multipart field videoFile
 8. FastAPI samples frames, detects faces, runs DFDC inference, and renders Grad-CAM assets
 9. FastAPI returns verdict, frame scores, heatmap paths, artifacts, and metrics
 10. Spring persists the analysis, artifacts, heatmap metadata, status, and audit event
 11. Spring returns the saved analysis response
-12. Browser navigates to the report and loads heatmaps directly from FastAPI
+12. Browser navigates to the report and requests its images from the authenticated backend
 ```
 
 ### 1. Authentication
 
-`POST /api/auth/register` creates a user, assigns the requested role, hashes the password with the backend password encoder, and returns an access token plus refresh token. A missing or unrecognized registration role defaults to `INVESTIGATOR`.
+`POST /api/auth/register` accepts `INVESTIGATOR` and `ANALYST`, hashes the password, and returns an access token plus refresh token. An omitted role defaults to `INVESTIGATOR`. Supplying `ADMIN` or an unknown role returns HTTP `400`. The bootstrap configuration creates the admin account.
 
 `POST /api/auth/login` validates the email, password, and active status. Successful logins create an audit entry. The frontend attaches the access token to every API request. If a request receives `401`, the Axios interceptor attempts one refresh using the refresh token; if refresh fails, the browser clears the session and redirects to login.
 
-Access tokens are JWTs. Refresh tokens are stored server-side, expire according to `app.jwt.refresh-expiration`, and are revoked when used. Password reset tokens are also stored server-side and expire after one hour. The local reset flow stores the token in the database; production deployments should connect this flow to an email provider.
+Access tokens expire after 15 minutes. Refresh tokens expire after seven days and rotate on each refresh. The client stores both replacement tokens. Reuse of a revoked refresh token revokes the account's other refresh tokens, as does changing or resetting the password. Logout revokes the presented refresh token. Password reset tokens expire after one hour, and the local flow stores them in the database pending email delivery.
 
 ### 2. Upload
 
@@ -78,7 +78,7 @@ The browser generates a UUID request ID and passes it as `X-Inference-Request-Id
 | 95 | Compiling result |
 | 100 | Complete or Failed |
 
-The frontend polls `GET http://localhost:8000/api/progress/{requestId}` every 500 ms while the analysis request is running. A progress response has the shape:
+The frontend polls `GET /api/videos/{id}/progress?requestId={requestId}` every 500 ms while analysis is running. The backend checks case access and forwards the request with its case-scoped ID. A typical response looks like this.
 
 ```json
 {"percent": 80, "stage": "Generating Grad-CAM heatmaps"}
@@ -112,7 +112,7 @@ The report page reads `/api/videos/{id}/analysis` and renders:
 - Grad-CAM heatmap overlay and split-slider views;
 - links to frame-by-frame analysis and PDF generation.
 
-The frame page never generates scores or images in the browser. It reads persisted heatmap rows, parses each saved frame score, and loads images from `VITE_INFERENCE_URL`. For a heatmap path ending in `frame_0037.png`, the matching original face crop is loaded from `frame_0037_original.png`.
+The frame page reads saved frame scores and loads heatmaps and original crops through `GET /api/analysis/{analysisId}/heatmaps/{index}`. The index starts at zero and follows the `heatmaps` array in the analysis response. Add `?original=true` for the matching original crop.
 
 ## Quick start
 
@@ -140,7 +140,7 @@ The launcher starts all three services concurrently, installs frontend packages 
 | Inference API | http://localhost:8000 |
 | Backend health | `/actuator/health` |
 | Inference health | `/health` |
-| Swagger UI | `/swagger-ui.html` on the backend URL |
+| Swagger UI | `/swagger-ui.html` on the backend URL in the default profile |
 
 If port 8080 is already occupied, `startsystem.sh` uses an available fallback backend port and automatically points the frontend proxy at it. Runtime logs are written to `.tmp/logs/`.
 
@@ -153,7 +153,7 @@ cd deepshield-inference
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+uvicorn app.main:app --host "${INFERENCE_HOST:-127.0.0.1}" --port 8000
 ```
 
 Then start the backend:
@@ -168,7 +168,7 @@ Finally start the frontend in another terminal:
 ```bash
 cd "DeepShield Frontend Implementation"
 npm install
-VITE_BACKEND_URL=http://localhost:8080 npm run dev
+VITE_API_BASE_URL=/ VITE_BACKEND_URL=http://localhost:8080 npm run dev
 ```
 
 See [`deepshield-inference/README.md`](deepshield-inference/README.md) for the DFDC checkpoint setup.
@@ -273,24 +273,32 @@ These signals are useful for UI explanation and triage, but are not a substitute
 
 ## Configuration
 
-Backend settings are configured through environment variables. Defaults are suitable for local development.
+The backend and inference service read these environment variables at startup. Defaults are for local development.
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `SERVER_PORT` | `8080` | Backend HTTP port |
 | `INFERENCE_URL` | `http://localhost:8000` | FastAPI service URL |
+| `INFERENCE_API_KEY` | Unset | Shared backend and inference key sent as `X-Internal-Key` on analysis, metrics, and progress |
+| `INFERENCE_HOST` | `0.0.0.0` in the launcher and container | Inference bind address. Bind to a private interface in production |
+| `INFERENCE_CORS_ORIGINS` | `http://localhost:8443` | Comma-separated browser origins allowed by FastAPI |
+| `INFERENCE_HEATMAP_DIR` | Inference service's `heatmaps/` directory | Where inference writes PNGs |
 | `VITE_BACKEND_URL` | `http://localhost:8080` | Vite development proxy target |
 | `VITE_PORT` | `8443` | Frontend development port |
 | `DB_URL` | H2 in-memory | JDBC URL |
 | `DB_USERNAME` / `DB_PASSWORD` | `sa` / empty | Database credentials |
-| `JWT_SECRET` | development key | JWT signing secret; replace in production |
+| `JWT_SECRET` | Temporary signing key with no active profile | Signing secret of at least 32 UTF-8 bytes. Required with an active Spring profile |
 | `MAX_UPLOAD_SIZE` | `2GB` | Multipart upload limit |
 | `VIDEO_DIR` | `./uploads/videos` | Stored video files |
 | `REPORT_DIR` | `./uploads/reports` | Generated PDFs |
-| `HEATMAP_DIR` | `./uploads/heatmaps` | Backend heatmap storage |
-| `BOOTSTRAP_ADMIN_ENABLED` | `true` | Create the development admin account |
-| `BOOTSTRAP_ADMIN_EMAIL` | `admin@deepshield.io` | Development admin email |
-| `BOOTSTRAP_ADMIN_PASSWORD` | `Admin@123` | Development admin password |
+| `HEATMAP_DIR` | `../deepshield-inference/heatmaps` when run from `deepshield-backend/` | Backend path to the same storage as `INFERENCE_HEATMAP_DIR` |
+| `BOOTSTRAP_ADMIN_ENABLED` | `true` | Run bootstrap admin creation |
+| `BOOTSTRAP_ADMIN_EMAIL` | `admin@deepshield.io` | Bootstrap admin email |
+| `BOOTSTRAP_ADMIN_PASSWORD` | `Admin@123` in the default profile | Enabled bootstrap requires a nonblank, non-default password with an active profile |
+| `CORS_ORIGINS` | `http://localhost:8443,http://localhost:5173,http://localhost:3000` | Explicit backend CORS allowlist |
+| `CORS_ALLOW_LOCALHOST` (`app.cors.allow-localhost`) | `true` in the default profile, `false` in `local-postgres` | Add browser origins on localhost and 127.0.0.1 beyond the explicit allowlist |
+| `RATE_LIMIT_REQUESTS_PER_MINUTE` (`app.rate-limit.requests-per-minute`) | `20` | Per-IP, per-path limit for login, refresh, logout, and uploads |
+| `RATE_LIMIT_SENSITIVE_REQUESTS_PER_MINUTE` (`app.rate-limit.sensitive-requests-per-minute`) | `5` | Per-IP registration and password reset limits, plus a per-IP, per-email login limit |
 
 Additional launcher variables:
 
@@ -301,21 +309,22 @@ Additional launcher variables:
 | `INFERENCE_PORT` | `8000` | Inference port used by `startsystem.sh` |
 | `VITE_USE_MOCK_API` | `false` | Must remain false for real backend calls |
 
-Frontend environment variables are read at Vite startup, not at browser runtime. Restart Vite after changing `VITE_BACKEND_URL`, `VITE_PORT`, or `VITE_INFERENCE_URL`.
+Restart Vite after changing `VITE_API_BASE_URL`, `VITE_BACKEND_URL`, or `VITE_PORT`.
 
-The default H2 database uses `create-drop`, so local users and analysis records are reset when the backend stops. Use a persistent database and disable the bootstrap administrator outside development.
+The default H2 database uses `create-drop`, so local users and analysis records are reset when the backend stops. With no profile and no `JWT_SECRET`, the backend logs a warning and generates an in-memory key. Tokens signed with that key expire on restart. The backend also warns when the public demo password is enabled. Set the same `INFERENCE_API_KEY` on both services to require it on inference requests. When the key is absent, both services warn and inference compute routes accept requests from reachable clients. Use a private shared volume for image storage if the services run in separate containers.
 
 Rate limits use the servlet remote address. Behind a reverse proxy, configure `server.forward-headers-strategy` deliberately and have the trusted proxy strip client-supplied forwarding headers before setting its own.
 
 ## API overview
 
-All protected endpoints require `Authorization: Bearer <access-token>`.
+Protected endpoints require `Authorization: Bearer <access-token>`. Missing, expired, or invalid authentication returns `401`. A role denial returns `403`. Both responses include `timestamp` and `message`. Invalid login credentials return `400`.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | POST | `/api/auth/register` | Register an investigator/analyst |
 | POST | `/api/auth/login` | Log in and obtain JWT tokens |
-| POST | `/api/auth/refresh` | Refresh an access token |
+| POST | `/api/auth/refresh` | Rotate an access and refresh token pair |
+| POST | `/api/auth/logout` | Revoke `{ "refreshToken": "…" }`. Unknown and already revoked tokens also return `200` |
 | POST | `/api/auth/forgot-password` | Request a password reset |
 | POST | `/api/auth/reset-password` | Complete a password reset |
 | GET | `/api/auth/profile` | Current user profile (auth service endpoint) |
@@ -326,23 +335,24 @@ All protected endpoints require `Authorization: Bearer <access-token>`.
 | GET | `/api/videos` | List the current user's video and photo evidence |
 | GET | `/api/videos/{id}` | Get evidence metadata, including `mediaType` |
 | POST | `/api/videos/{id}/analyze` | Run real inference; accepts `X-Inference-Request-Id` |
+| GET | `/api/videos/{id}/progress?requestId=…` | Poll analysis progress with the same request ID |
 | GET | `/api/videos/{id}/analysis` | Retrieve the saved analysis |
 | DELETE | `/api/videos/{id}` | Delete a video |
 | GET | `/api/reports/{analysisId}/pdf` | Download the PDF report |
+| GET | `/api/analysis/{analysisId}/heatmaps/{index}` | Load an overlay PNG. Set `original=true` for the original crop |
 | GET | `/api/admin/dashboard` | Admin dashboard statistics |
 | GET | `/api/admin/videos` | Admin video list |
 | GET | `/api/admin/audit-log` | Admin audit history |
 
-The inference service exposes:
+The inference service accepts `X-Internal-Key` on its compute and progress endpoints when a key is configured. `/health` remains public.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/health` | Model/service health |
+| GET | `/health` | Model version and `dfdcHeadLoaded` |
 | GET | `/api/progress/{requestId}` | Analysis progress |
 | POST | `/api/analyze` | Video inference (`videoFile` multipart field) |
 | POST | `/api/analyze-image` | Photo inference (`imageFile` multipart field) |
-| GET | `/health` | Model version and `dfdcHeadLoaded` |
-| GET | `/heatmaps/{requestId}/{file}` | Generated overlay/original image |
+| POST | `/api/image-metrics` | Photo measurements (`imageFile` multipart field) |
 
 ### Example API sequence
 
@@ -370,10 +380,12 @@ curl -X POST http://localhost:8080/api/videos/$VIDEO_ID/analyze \
   -H "X-Inference-Request-Id: $REQUEST_ID"
 ```
 
-Poll progress directly from FastAPI:
+Poll progress through the backend using the request ID from the analysis call.
 
 ```bash
-curl http://localhost:8000/api/progress/$REQUEST_ID
+curl -G "http://localhost:8080/api/videos/$VIDEO_ID/progress" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  --data-urlencode "requestId=$REQUEST_ID"
 ```
 
 The analysis response includes `videoId`, `prediction`, `confidence`, `processingTime`, `modelVersion`, `artifacts`, and `heatmaps`. The backend response intentionally returns persisted heatmap metadata rather than embedding image bytes.
@@ -387,7 +399,7 @@ The analysis response includes `videoId`, `prediction`, `confidence`, `processin
 | Delete video | Yes | Yes | No |
 | Admin dashboard/users/audit | Yes | No | No |
 
-Role checks are enforced by Spring Security at the controller boundary. Ownership filtering is applied to normal user video lists; administrator endpoints expose cross-user data only to administrators.
+Case routes, analysis progress, PDFs, and report images are accessible to the uploader or an administrator. A case request from a different user with the required role returns `404`. Deleted cases return `404` on case and report routes. `/api/videos` lists the caller's cases. The admin listing exposes cases across accounts.
 
 ## Persistence model
 
@@ -404,7 +416,26 @@ User 1 ── * AuditLog
 
 `Video.fileHash` is unique and prevents duplicate evidence uploads. `AnalysisResult` is one-to-one with a video. Artifacts store type, detected state, signal score, and remarks. Heatmaps store frame number, inference-relative image path, and serialized frame score description. Audit events record login, upload, analysis, delete, and report-download activity.
 
-The default H2 `create-drop` configuration is intentionally development-only. The backend currently has Flyway disabled in local configuration; persistent deployments need a real migration/database strategy before production use.
+The `local-postgres` profile enables Flyway and uses Hibernate `ddl-auto: validate`. It disables Swagger UI and OpenAPI docs. The migrations create the initial schema (V1), password reset tokens (V2), the text analysis metrics column (V3), and the media type column (V4).
+
+### Verify PostgreSQL on a fresh database
+
+```bash
+docker run --rm -d --name deepshield-postgres \
+  -e POSTGRES_USER=deepshield -e POSTGRES_PASSWORD=deepshield \
+  -e POSTGRES_DB=deepshield -p 127.0.0.1:5432:5432 postgres:16
+
+cd deepshield-backend
+export JWT_SECRET="$(openssl rand -hex 32)"
+BOOTSTRAP_ADMIN_ENABLED=false mvn spring-boot:run -Dspring-boot.run.profiles=local-postgres
+```
+
+Use a stable signing secret across restarts and supply `BOOTSTRAP_ADMIN_PASSWORD` if bootstrap is enabled. Override `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` for another PostgreSQL instance. A fresh startup applies V1–V4. From another terminal, inspect the migrated columns.
+
+```bash
+docker exec deepshield-postgres psql -U deepshield -d deepshield \
+  -c '\d analysis_results' -c '\d videos'
+```
 
 ## Frontend route map
 
@@ -474,7 +505,7 @@ Source Files/
 
 - **Analysis service unavailable:** confirm `curl http://localhost:8000/health`, inspect `.tmp/logs/inference.log`, and verify the uploaded file is a supported video format.
 - **Unexpected server error:** inspect `.tmp/logs/backend.log`; unhandled backend exceptions are logged with their stack trace.
-- **Broken heatmaps:** keep the inference service running and open the image URL from the `heatmapImages` response under `http://localhost:8000/heatmaps/...`.
+- **Broken heatmaps:** confirm `HEATMAP_DIR` points to the same directory as `INFERENCE_HEATMAP_DIR` and the backend can read the saved PNG files.
 - **Frontend cannot reach the API:** check the printed backend port and set `VITE_BACKEND_URL` to that port before starting Vite.
 - **Git sync failures:** verify the remote is `https://github.com/maddyy3101/DeepShield.git` and that DNS/network access to `github.com` is available.
 
