@@ -54,10 +54,6 @@ public class StorageService {
         return reports.resolve("report-" + analysisId + ".pdf");
     }
 
-    public Path report(UUID id) {
-        return reports.resolve("investigation-" + id + ".pdf");
-    }
-
     public void delete(String path) {
         try {
             Files.deleteIfExists(Paths.get(path));

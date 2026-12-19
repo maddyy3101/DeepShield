@@ -105,25 +105,49 @@ class ReportIntegrationTest {
     void videoReportContainsFindingsAndVisualEvidence() throws Exception {
         String path = "heatmaps/" + UUID.randomUUID() + "/frame_";
         byte[] png = testImage();
-        for (String number : List.of("0012", "0048", "0079")) {
-            when(inference.fetchImage(path + number + ".png")).thenReturn(Optional.of(png));
+        var numbers = List.of(12, 48, 79, 85, 99);
+        var paths = numbers.stream().map(number -> path + String.format(Locale.ROOT, "%04d.png", number)).toList();
+        for (String image : paths) {
+            when(inference.fetchImage(image)).thenReturn(Optional.of(png));
+            when(inference.fetchOriginalImage(image)).thenReturn(Optional.of(png));
         }
-        when(inference.fetchOriginalImage(path + "0048.png")).thenReturn(Optional.of(png));
-        var fixture = fixture("video.mp4", false, new Response("FAKE", 0.87,
-                List.of(path + "0012.png", path + "0048.png", path + "0079.png"),
-                List.of(12, 48, 79), Map.of("lighting", true),
-                Map.of("framesAnalyzed", 100, "facesDetected", 70, "backboneSource", "dfdc-effnet-b7",
-                        "binaryHeadSource", "dfdc-trained", "artifactScores", Map.of("lighting", 0.63),
-                        "frameScores", Map.of("12", 0.62, "48", 0.912, "79", 0.8),
-                        "headsUntrained", true, "largeArray", Collections.nCopies(21, 1)), "fixture-model"));
+        var fixture = fixture("video.mp4", false, new Response("FAKE", 0.87, paths,
+                numbers, Map.of("lighting", true),
+                Map.of("framesAnalyzed", 8, "facesDetected", 6, "backboneSource", "dfdc-effnet-b7",
+                        "binaryHeadSource", "dfdc-trained", "artifactScores", Map.of("lighting", 0.63,
+                                "fft", 0.4, "eyeBlink", 0.12345, "headPose", 0.302, "blending", 0.289),
+                        "frameScores", Map.of("12", 0.62, "48", 0.912, "79", 0.8, "85", 0.7, "99", 0.65),
+                        "modelSignal", 0.7634, "headsUntrained", true, "largeArray", Collections.nCopies(21, 1),
+                        "extra", Map.of("enabled", true, "precision", 0.14489702880382538)), "fixture-model"));
         var response = download(fixture);
         String text = checkReport(fixture, response, "FAKE");
-        assertTrue(text.contains("Auxiliary indicators"));
-        assertTrue(text.contains("LIGHTING") && text.contains("63.0%"));
+        assertTrue(text.contains("Verdict confidence: 87.0%"));
+        assertTrue(text.contains("Mean score across all analysed frames: 76.3%"));
+        assertTrue(text.indexOf("FAKE") < text.indexOf("Verdict confidence:"));
+        assertTrue(text.contains("Highest-scoring frames (5 of 6 analysed)"));
+        assertTrue(text.contains("The class with the higher probability (no separate threshold)"));
+        assertTrue(text.contains("The attribution and temporal heads of the network are untrained and are not used to produce the verdict."));
         assertTrue(text.contains("Frame 48, score 91.2%"));
         assertTrue(text.indexOf("Frame 48, score") < text.indexOf("Frame 79, score"));
-        assertTrue(text.contains("Original face crop") && text.contains("Grad-CAM overlay"));
+        assertTrue(text.contains("Original crop") && text.contains("Grad-CAM overlay"));
         assertTrue(text.contains("Large entries omitted: 1"));
+        String appendix = text.substring(text.indexOf("8. Appendix"), text.indexOf("9. Integrity"));
+        assertTrue(appendix.matches(".*extra\\.enabled\\s*Yes.*extra\\.precision\\s*0\\.1449.*"), appendix);
+        assertTrue(appendix.matches(".*Brightness deviation\\s*0\\.63.*Frequency energy\\s*0\\.40.*Frame-score variability\\s*0\\.12.*Brightness variability\\s*0\\.30.*Blend of frequency and score variability\\s*0\\.29.*"), appendix);
+        assertFalse(appendix.contains("{") || appendix.contains("=") || appendix.contains("artifactScores")
+                || appendix.contains("modelSignal") || appendix.contains("headsUntrained"), appendix);
+        var reader = new PdfReader(response.getContentAsByteArray());
+        try {
+            var extract = new PdfTextExtractor(reader);
+            String visualPage = "";
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                String content = extract.getTextFromPage(page);
+                if (content.contains("5. Visual evidence")) visualPage = content;
+            }
+            for (int number : numbers) assertTrue(visualPage.contains("Frame " + number + ", score"), visualPage);
+        } finally {
+            reader.close();
+        }
         assertEmbeddedImagesAreDownscaled(response.getContentAsByteArray());
         saveSample("video", response);
     }
@@ -145,7 +169,8 @@ class ReportIntegrationTest {
         assertTrue(text.contains("13.0%") && text.contains("[5, 10, 20, 25]"));
         assertTrue(text.contains("Пример-") && text.replaceAll("\\s", "").contains("x".repeat(175) + "-end.png"));
         assertTrue(text.contains("Image unavailable"));
-        assertFalse(text.contains("Frame ") || text.contains("Auxiliary indicators") || text.contains("LIGHTING"));
+        assertFalse(text.contains("Frame ") || text.contains("Supplementary image statistics"));
+        assertTrue(text.matches(".*Decision threshold\\s*50\\.0%.*"));
         saveSample("photo", response);
     }
 
@@ -156,7 +181,36 @@ class ReportIntegrationTest {
         String text = checkReport(fixture, download(fixture), "INCONCLUSIVE");
         assertTrue(text.contains("Technical parameters were not recorded for this analysis"));
         assertTrue(text.contains("No visual evidence was produced for this analysis."));
-        assertTrue(text.matches(".*Duration\\s*Not recorded.*Frame rate\\s*Not recorded.*Resolution\\s*Not recorded.*Model version\\s*Not recorded.*"), text);
+        assertTrue(text.matches(".*Media properties\\s*Not recorded.*Model version\\s*Not recorded.*"), text);
+        assertFalse(text.contains("Duration") || text.contains("Frame rate") || text.contains("Resolution"));
+    }
+
+    @Test
+    void usesInferredVideoPropertiesAndOmitsUnavailableFields() throws Exception {
+        var full = fixture("properties.mp4", false, new Response("FAKE", 0.87, List.of(), List.of(), Map.of(),
+                Map.of("videoInfo", Map.of("width", 640, "height", 480, "frameCount", 1,
+                        "fps", 29.97, "durationSec", 0.0333667)), "fixture-model"));
+        String populated = checkReport(full, download(full), "FAKE");
+        assertTrue(populated.matches(".*Duration\\s*0\\.0334 s.*Frame rate\\s*29\\.97 fps.*Resolution\\s*640 × 480.*"), populated);
+        assertTrue(populated.matches(".*Source frame count\\s*1.*"), populated);
+        assertFalse(populated.contains("Media properties"));
+
+        var partial = fixture("partial.mp4", false, new Response("FAKE", 0.87, List.of(), List.of(), Map.of(),
+                Map.of("videoInfo", Map.of("width", 1920, "height", 1080)), "fixture-model"));
+        String incomplete = checkReport(partial, download(partial), "FAKE");
+        assertTrue(incomplete.matches(".*Resolution\\s*1920 × 1080.*"), incomplete);
+        assertFalse(incomplete.contains("Duration") || incomplete.contains("Frame rate") || incomplete.contains("Media properties"));
+    }
+
+    @Test
+    void warnsWhenVideoClassifierHeadWasUntrained() throws Exception {
+        var fixture = fixture("untrained.mp4", false, new Response("FAKE", 0.87, List.of(), List.of(), Map.of(),
+                Map.of("binaryHeadSource", "untrained", "headsUntrained", true, "modelSignal", 1.0), "fixture-model"));
+        String text = checkReport(fixture, download(fixture), "FAKE");
+        String warning = "The DFDC classifier head was not loaded; the verdict is not reliable.";
+        assertTrue(text.indexOf(warning) < text.indexOf("Verdict confidence:"));
+        assertTrue(text.lastIndexOf(warning) > text.indexOf("6. Methodology"));
+        assertFalse(text.contains("using weights trained") || text.contains("are untrained and are not used"));
     }
 
     @Test
@@ -171,7 +225,11 @@ class ReportIntegrationTest {
             event.setResourceId(fixture.id().toString());
             event.setAction("DOWNLOAD_REPORT");
             event.setBrowser("Never included in PDF");
-            event.setIpAddress("127.0.0.1");
+            event.setIpAddress(switch (index % 3) {
+                case 0 -> "0:0:0:0:0:0:0:1";
+                case 1 -> "127.0.0.1";
+                default -> "192.0.2.12";
+            });
             return event;
         }).toList();
         audit.saveAll(events);
@@ -182,6 +240,8 @@ class ReportIntegrationTest {
         assertFalse(text.contains("Frame 9, score"));
         assertTrue(text.contains("Audit history truncated after the first 50 matching events."));
         assertFalse(text.contains("Never included in PDF"));
+        assertTrue(text.contains("::1 (local)") && text.contains("127.0.0.1 (local)") && text.contains("192.0.2.12"));
+        assertFalse(text.contains("0:0:0:0:0:0:0:1"));
         assertTrue(response.getContentAsByteArray().length < 3 * 1024 * 1024);
     }
 
@@ -219,7 +279,7 @@ class ReportIntegrationTest {
             var text = new StringBuilder();
             for (int page = 1; page <= count; page++) {
                 String content = extract.getTextFromPage(page);
-                assertTrue(content.matches("(?s).*Page " + page + " of\\s*" + count + "(?![0-9]).*"), content);
+                assertTrue(content.contains("Page " + page + " of " + count), content);
                 assertTrue(content.contains("Confidential: for authorised use only"), content);
                 text.append(content).append(' ');
             }
@@ -230,6 +290,9 @@ class ReportIntegrationTest {
             assertTrue(whole.contains(fixture.evidenceHash()));
             assertTrue(whole.contains("UPLOAD") && whole.contains("ANALYSIS") && whole.contains("Examiner"));
             assertFalse(whole.contains("null"), whole);
+            String lower = whole.toLowerCase(Locale.ROOT);
+            assertFalse(lower.contains("deterministic visual signal") || lower.contains("eye blink")
+                    || lower.contains("head pose") || lower.matches(".*\\bdetected\\s+(yes|no)\\b.*"), whole);
             return whole;
         } finally {
             reader.close();
@@ -237,13 +300,13 @@ class ReportIntegrationTest {
     }
 
     private static byte[] testImage() throws Exception {
-        var image = new BufferedImage(640, 310, BufferedImage.TYPE_INT_RGB);
+        var image = new BufferedImage(640, 640, BufferedImage.TYPE_INT_RGB);
         var graphics = image.createGraphics();
         try {
             graphics.setColor(new Color(37, 85, 150));
-            graphics.fillRect(0, 0, 640, 310);
+            graphics.fillRect(0, 0, 640, 640);
             graphics.setColor(new Color(249, 126, 67));
-            graphics.fillOval(240, 55, 160, 200);
+            graphics.fillOval(200, 170, 240, 300);
         } finally {
             graphics.dispose();
         }
