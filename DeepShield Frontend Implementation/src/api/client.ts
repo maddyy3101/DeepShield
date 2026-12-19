@@ -34,6 +34,7 @@ axiosInstance.interceptors.response.use(
   async (error) => {
     const original = error.config;
     const isAuthRequest = original?.url?.startsWith('/api/auth/');
+    const isReportDownload = original?.url?.startsWith('/api/reports/');
     if (error.response?.status === 401 && original && !original._retry && !isAuthRequest) {
       if (isRefreshing) {
         return new Promise((resolve, reject) => failedQueue.push({ resolve, reject }))
@@ -46,8 +47,10 @@ axiosInstance.interceptors.response.use(
       if (!refreshToken) {
         processQueue(error, null);
         isRefreshing = false;
-        useAuthStore.getState().logout();
-        window.location.assign('/login');
+        if (!isReportDownload) {
+          useAuthStore.getState().logout();
+          window.location.assign('/login');
+        }
         return Promise.reject(error);
       }
       try {
@@ -58,9 +61,11 @@ axiosInstance.interceptors.response.use(
         return axiosInstance(original);
       } catch (e) {
         processQueue(e, null);
-        useAuthStore.getState().logout();
-        window.location.assign('/login');
-        return Promise.reject(e);
+        if (!isReportDownload) {
+          useAuthStore.getState().logout();
+          window.location.assign('/login');
+        }
+        return Promise.reject(isReportDownload ? error : e);
       } finally {
         isRefreshing = false;
       }
@@ -112,8 +117,14 @@ export const videosApi = {
     return (await axios.get(`${base}/api/progress/${requestId}`)).data;
   },
   async getAnalysis(videoId: string): Promise<AnalysisResponse | null> {
-    const { data } = await axiosInstance.get(`/api/videos/${videoId}/analysis`);
-    return data;
+    try {
+      const { data } = await axiosInstance.get(`/api/videos/${videoId}/analysis`);
+      return data;
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 404
+          && error.response.data?.message === 'No analysis found for this video') return null;
+      throw error;
+    }
   },
   async calculatePhotoMetrics(videoId: string, signal?: AbortSignal): Promise<AnalysisResponse['artifacts']> {
     const { data } = await axiosInstance.post(`/api/videos/${videoId}/analysis/photo-metrics`, undefined, { signal });
@@ -145,8 +156,22 @@ export const adminApi = {
 };
 
 export const reportsApi = {
-  async downloadPdf(analysisId: string): Promise<Blob> {
-    const { data } = await axiosInstance.get(`/api/reports/${analysisId}/pdf`, { responseType: 'blob' });
-    return data;
+  async downloadPdf(analysisId: string): Promise<{ blob: Blob; disposition?: string }> {
+    try {
+      const { data, headers } = await axiosInstance.get<Blob>(`/api/reports/${analysisId}/pdf`, {
+        responseType: 'blob',
+      });
+      return { blob: data, disposition: headers['content-disposition'] };
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+        const response = error.response;
+        try {
+          response.data = JSON.parse(await response.data.text());
+        } catch {
+          // The response may be empty or come from a proxy.
+        }
+      }
+      throw error;
+    }
   },
 };

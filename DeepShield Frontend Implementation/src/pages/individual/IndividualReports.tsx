@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Download, Image, Video, Layers, ChevronRight, CheckCircle2, XCircle, FileText, Clock } from 'lucide-react';
+import { Download, LoaderCircle, Image, Video, Layers, ChevronRight, CheckCircle2, XCircle, FileText, Clock } from 'lucide-react';
 import { videosApi } from '../../api/client';
 import { PhotoMetrics } from '../../components/PhotoMetrics';
 import { HeatmapViewer, PhotoVerdict } from '../../components/HeatmapViewer';
 import { getErrorMessage } from '../../api/errorMessage';
 import { useApiQuery } from '../../hooks/useApiQuery';
+import { useReportDownload } from '../../hooks/useReportDownload';
 import type { AnalysisResponse, ArtifactResponse, VideoResponse } from '../../types/api';
 
 function ConfidenceGauge({ value, prediction }: { value: number; prediction: 'REAL' | 'FAKE' }) {
@@ -46,6 +47,8 @@ function ArtifactRow({ a }: { a: ArtifactResponse }) {
 }
 
 function ReportDetail({ analysis, isPhoto }: { analysis: AnalysisResponse; isPhoto: boolean }) {
+  const { download, status, error: downloadError } = useReportDownload();
+  const downloading = status === 'downloading';
   const isFake = analysis.prediction === 'FAKE';
   const topArtifact = analysis.artifacts.filter((a) => a.detected).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))[0];
 
@@ -118,9 +121,16 @@ function ReportDetail({ analysis, isPhoto }: { analysis: AnalysisResponse; isPho
         >
           Frame-by-frame <ChevronRight size={13} />
         </Link>}
-        <button disabled className="inline-flex items-center gap-2 px-4 py-2 bg-bg-surface border border-border-subtle text-xs font-medium text-text-muted rounded-xl opacity-40 cursor-not-allowed">
-          <Download size={13} /> PDF report
+        <button
+          onClick={() => download(analysis.id)}
+          disabled={downloading}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-bg-surface border border-border-subtle text-xs font-medium text-text-primary rounded-xl hover:border-text-muted transition-colors disabled:opacity-50"
+        >
+          {downloading ? <LoaderCircle size={13} className="animate-spin" /> : <Download size={13} />}
+          {downloading ? 'Downloading…' : 'Download PDF report'}
         </button>
+        {downloadError && <span role="alert" className="self-center text-xs text-accent-alert">{downloadError}</span>}
+        <span role="status" className="self-center text-xs text-accent-trust">{status === 'done' ? 'Report downloaded' : ''}</span>
       </div>
     </div>
   );
@@ -219,7 +229,7 @@ export default function IndividualReports() {
               </div>
             ) : analysis ? (
               <motion.div key={analysis.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
-                <ReportDetail analysis={analysis} isPhoto={current?.media?.mediaType === 'IMAGE'} />
+                <ReportDetail key={analysis.id} analysis={analysis} isPhoto={current?.media?.mediaType === 'IMAGE'} />
               </motion.div>
             ) : selectedId ? (
               <div className="p-8 rounded-2xl bg-bg-surface border border-border-subtle text-center">
