@@ -9,3 +9,11 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+app:
+  cors:
+    allow-localhost: false
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

@@ -29,6 +29,7 @@ public class AuthService {
 
     @Transactional
     public AuthResponse register(RegisterRequest r) {
+        Role.RoleName roleName = resolveRole(r.role());
         if (users.existsByEmailIgnoreCase(r.email()))
             throw new IllegalArgumentException("Email is already registered");
         var u = new User();
@@ -37,7 +38,6 @@ public class AuthService {
         u.setPassword(encoder.encode(r.password()));
         u.setDesignation(r.designation());
         u.setOrganization(r.organization());
-        Role.RoleName roleName = resolveRole(r.role());
         Role assignedRole = roles.findByName(roleName)
                 .orElseGet(() -> roles.save(new Role(roleName)));
         u.setRole(assignedRole);
@@ -122,8 +122,8 @@ public class AuthService {
     }
 
     private Role.RoleName resolveRole(String role) {
-        if ("ADMIN".equalsIgnoreCase(role)) return Role.RoleName.ADMIN;
+        if (role == null || "INVESTIGATOR".equalsIgnoreCase(role)) return Role.RoleName.INVESTIGATOR;
         if ("ANALYST".equalsIgnoreCase(role)) return Role.RoleName.ANALYST;
-        return Role.RoleName.INVESTIGATOR;
+        throw new IllegalArgumentException("Invalid role");
     }
 }

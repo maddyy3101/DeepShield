@@ -2,6 +2,7 @@ package com.deepshield;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -11,10 +12,14 @@ import com.deepshield.client.InferenceClient;
 import com.deepshield.client.InferenceDtos.Response;
 import com.deepshield.entity.Role;
 import com.deepshield.repository.RoleRepository;
+import com.deepshield.repository.UserRepository;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,6 +33,7 @@ import org.springframework.test.web.servlet.MockMvc;
 class DeepShieldIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private RoleRepository roleRepository;
+    @Autowired private UserRepository userRepository;
     @MockBean private InferenceClient inferenceClient;
 
     @BeforeEach
@@ -60,5 +66,31 @@ class DeepShieldIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.prediction").value("FAKE"))
                 .andExpect(jsonPath("$.artifacts[?(@.type == 'FACE_BLENDING')].confidence").value(0.82))
                 .andExpect(jsonPath("$.heatmaps[0].frameNumber").value(12));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "SUPERUSER"})
+    void registrationRejectsUnsupportedRolesAndDoesNotSaveUser(String role) throws Exception {
+        String email = "rejected-" + role.toLowerCase(java.util.Locale.ROOT) + "@example.com";
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"Test User","email":"%s","password":"password123","role":"%s"}
+                        """.formatted(email, role)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid role"));
+        assertFalse(userRepository.existsByEmailIgnoreCase(email));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"investigator,INVESTIGATOR,INVESTIGATOR", "analyst,ANALYST,ANALYST", "default,,INVESTIGATOR"})
+    void registrationAcceptsPublicRoles(String account, String role, String expectedRole) throws Exception {
+        var body = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode()
+                .put("name", "Test User").put("email", account + "@example.com").put("password", "password123");
+        if (role != null) {
+            body.put("role", role);
+        }
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.role").value(expectedRole));
     }
 }
