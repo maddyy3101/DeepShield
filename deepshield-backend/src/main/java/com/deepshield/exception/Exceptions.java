@@ -10,6 +10,12 @@ public final class Exceptions {
         }
     }
 
+    public static class AnalysisNotFoundException extends RuntimeException {
+        public AnalysisNotFoundException(String message) {
+            super(message);
+        }
+    }
+
     public static class AnalysisFailedException extends RuntimeException {
         public AnalysisFailedException(String m, Throwable t) {
             super(m, t);

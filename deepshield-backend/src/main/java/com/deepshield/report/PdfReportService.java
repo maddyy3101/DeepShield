@@ -1,6 +1,8 @@
 package com.deepshield.report;
 
 import com.deepshield.dto.ApiDtos.AnalysisResponse;
+import com.deepshield.entity.AnalysisResult;
+import com.deepshield.entity.User;
 import com.deepshield.entity.Video.MediaType;
 import com.deepshield.service.*;
 import com.lowagie.text.*;
@@ -8,7 +10,8 @@ import com.lowagie.text.pdf.*;
 import lombok.*;
 import org.springframework.stereotype.Service;
 import java.io.*;
-import java.nio.file.*;
+import java.time.Instant;
+import com.deepshield.exception.Exceptions.StorageException;
 import java.util.*;
 
 @Service
@@ -16,13 +19,12 @@ import java.util.*;
 public class PdfReportService {
     private final AnalysisService analysis;
     private final VideoService videos;
-    private final StorageService storage;
 
-    public Path generate(UUID id) {
+    public byte[] generate(AnalysisResult result, User requester, Instant generatedAt) {
+        UUID id = result.getId();
         AnalysisResponse a = analysis.get(id);
         var v = videos.get(a.videoId());
-        Path p = storage.report(id);
-        try (var out = Files.newOutputStream(p)) {
+        try (var out = new ByteArrayOutputStream()) {
             var d = new Document();
             PdfWriter.getInstance(d, out);
             d.open();
@@ -55,9 +57,9 @@ public class PdfReportService {
             d.add(t);
             d.add(new Paragraph("\nDigital Signature: __________________________"));
             d.close();
-            return p;
+            return out.toByteArray();
         } catch (Exception e) {
-            throw new IllegalStateException("Could not generate report", e);
+            throw new StorageException("Could not generate PDF report", e);
         }
     }
 }
