@@ -31,8 +31,8 @@ public class VideoController {
     }
 
     @GetMapping("/{id}")
-    public VideoResponse get(@PathVariable UUID id) {
-        return videos.getResponse(id);
+    public VideoResponse get(@PathVariable UUID id, @AuthenticationPrincipal User user) {
+        return videos.getResponse(id, user);
     }
 
     @DeleteMapping("/{id}")
@@ -56,7 +56,7 @@ public class VideoController {
 
     /** Frontend calls GET /api/videos/{videoId}/analysis to fetch the analysis for a video. */
     @GetMapping("/{id}/analysis")
-    public AnalysisResponse getAnalysis(@PathVariable UUID id) {
-        return analysis.getByVideoId(id);
+    public AnalysisResponse getAnalysis(@PathVariable UUID id, @AuthenticationPrincipal User user) {
+        return analysis.getByVideoId(id, user);
     }
 }

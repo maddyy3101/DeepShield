@@ -3,6 +3,7 @@ package com.deepshield.service;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.times;
@@ -53,7 +54,7 @@ class AnalysisServiceTest {
     @Test
     void analyzePropagatesMissingVideo() {
         UUID id = UUID.randomUUID();
-        when(videoService.get(id)).thenThrow(new VideoNotFoundException());
+        when(videoService.getOwned(eq(id), any(User.class))).thenThrow(new VideoNotFoundException());
 
         assertThrows(VideoNotFoundException.class,
                 () -> analysisService.analyze(id, new User(), "127.0.0.1", "JUnit", "test-request"));
@@ -66,7 +67,7 @@ class AnalysisServiceTest {
         Video video = new Video();
         video.setMediaType(type);
         video.setFilePath("sample");
-        when(videoService.get(id)).thenReturn(video);
+        when(videoService.getOwned(eq(id), any(User.class))).thenReturn(video);
         var signals = type == Video.MediaType.IMAGE ? Map.of("lighting", true, "blending", false, "fft", false)
                 : Map.<String, Boolean>of();
         var response = new InferenceDtos.Response("FAKE", 0.8,
@@ -115,7 +116,7 @@ class AnalysisServiceTest {
         oldReport.setId(resultId);
         oldReport.setPrediction(AnalysisResult.Prediction.REAL);
         oldReport.setConfidence(0.79);
-        when(videoService.get(videoId)).thenReturn(photo);
+        when(videoService.getOwned(videoId, uploader)).thenReturn(photo);
         when(analysisResultRepository.lockByVideoId(videoId)).thenReturn(Optional.of(oldReport));
         var saved = new java.util.ArrayList<Artifact>();
         when(artifactRepository.findByAnalysisResultId(resultId)).thenReturn(saved);
@@ -145,14 +146,9 @@ class AnalysisServiceTest {
     @Test
     void backfillDoesNotReadPhotoForAnotherUploader() {
         UUID videoId = UUID.randomUUID();
-        User owner = new User();
-        owner.setId(UUID.randomUUID());
         User otherUser = new User();
         otherUser.setId(UUID.randomUUID());
-        Video photo = new Video();
-        photo.setMediaType(Video.MediaType.IMAGE);
-        photo.setUploadedBy(owner);
-        when(videoService.get(videoId)).thenReturn(photo);
+        when(videoService.getOwned(videoId, otherUser)).thenThrow(new VideoNotFoundException());
 
         assertThrows(VideoNotFoundException.class, () -> analysisService.calculatePhotoMetrics(videoId, otherUser));
         verifyNoInteractions(analysisResultRepository, inferenceClient);

@@ -22,7 +22,7 @@ public class ReportController {
     @GetMapping("/{analysisId}/pdf")
     public ResponseEntity<Resource> download(@PathVariable UUID analysisId, @AuthenticationPrincipal User user,
             HttpServletRequest request) throws Exception {
-        Path p = reports.generate(analysisId);
+        Path p = reports.generate(analysisId, user);
         auditService.log(user, "DOWNLOAD_REPORT", "ANALYSIS", analysisId, request.getRemoteAddr(),
                 request.getHeader("User-Agent"));
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=" + p.getFileName())

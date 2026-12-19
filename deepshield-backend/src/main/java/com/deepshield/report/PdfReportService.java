@@ -1,6 +1,7 @@
 package com.deepshield.report;
 
 import com.deepshield.dto.ApiDtos.AnalysisResponse;
+import com.deepshield.entity.User;
 import com.deepshield.entity.Video.MediaType;
 import com.deepshield.service.*;
 import com.lowagie.text.*;
@@ -15,12 +16,12 @@ import java.util.*;
 @RequiredArgsConstructor
 public class PdfReportService {
     private final AnalysisService analysis;
-    private final VideoService videos;
     private final StorageService storage;
 
-    public Path generate(UUID id) {
-        AnalysisResponse a = analysis.get(id);
-        var v = videos.get(a.videoId());
+    public Path generate(UUID id, User user) {
+        var report = analysis.getForReport(id, user);
+        AnalysisResponse a = report.response();
+        var v = report.video();
         Path p = storage.report(id);
         try (var out = Files.newOutputStream(p)) {
             var d = new Document();

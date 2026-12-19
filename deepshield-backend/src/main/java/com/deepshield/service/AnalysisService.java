@@ -36,7 +36,7 @@ public class AnalysisService {
 
     @Transactional
     public AnalysisResponse analyze(UUID videoId, User user, String ipAddress, String userAgent, String requestId) {
-        var v = videoService.get(videoId);
+        var v = videoService.getOwned(videoId, user);
         v.setAnalysisStatus(Video.AnalysisStatus.PROCESSING);
         long start = System.currentTimeMillis();
         try {
@@ -84,12 +84,7 @@ public class AnalysisService {
 
     @Transactional
     public List<ArtifactResponse> calculatePhotoMetrics(UUID videoId, User user) {
-        var video = videoService.get(videoId);
-        boolean admin = user != null && user.getRole() != null && user.getRole().getName() == Role.RoleName.ADMIN;
-        if (video.getStatus() == Video.Status.DELETED ||
-                (!admin && (user == null || !Objects.equals(video.getUploadedBy().getId(), user.getId())))) {
-            throw new VideoNotFoundException();
-        }
+        var video = videoService.getOwned(videoId, user);
         if (video.getMediaType() != Video.MediaType.IMAGE) {
             throw new IllegalArgumentException("Visual measurements are only available for photos");
         }
@@ -127,12 +122,19 @@ public class AnalysisService {
         return score != null && Double.isFinite(score) && score >= 0 && score <= 1;
     }
 
-    public AnalysisResponse get(UUID id) {
-        return toResponse(results.findById(id).orElseThrow(() -> new IllegalArgumentException("Analysis not found")));
+    @Transactional(readOnly = true)
+    public ReportData getForReport(UUID id, User user) {
+        var result = results.findById(id).orElseThrow(VideoNotFoundException::new);
+        var video = videoService.getOwned(result.getVideo().getId(), user);
+        return new ReportData(video, toResponse(result));
     }
 
+    public record ReportData(Video video, AnalysisResponse response) {}
+
     /** Returns the analysis for a given video ID (used by GET /api/videos/{id}/analysis). */
-    public AnalysisResponse getByVideoId(UUID videoId) {
+    @Transactional(readOnly = true)
+    public AnalysisResponse getByVideoId(UUID videoId, User user) {
+        videoService.getOwned(videoId, user);
         return toResponse(results.findByVideoId(videoId)
                 .orElseThrow(() -> new IllegalArgumentException("No analysis found for this video")));
     }
