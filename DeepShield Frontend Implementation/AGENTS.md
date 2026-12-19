@@ -1,4 +1,4 @@
-# figma-make-app
+# DeepShield
 
 React + Vite + Tailwind CSS project running inside Figma Make.
 

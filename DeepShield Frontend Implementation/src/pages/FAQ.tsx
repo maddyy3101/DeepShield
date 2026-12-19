@@ -18,6 +18,7 @@ function FaqItem({ q, a }: { q: string; a: string }) {
   return (
     <div className="border border-border-subtle rounded-xl overflow-hidden">
       <button
+        data-no-glow
         className="w-full flex items-center justify-between p-5 text-left hover:bg-bg-surface-alt transition-colors"
         onClick={() => setOpen(!open)}
       >

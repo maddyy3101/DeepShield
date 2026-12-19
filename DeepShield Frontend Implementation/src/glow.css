@@ -1,0 +1,36 @@
+:where(button, a[class*="bg-accent-"]):not(:disabled, [aria-disabled="true"], [data-no-glow]) {
+  --glow: 34 211 238;
+  --glow-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --glow-shadow: 0 0 0 1px rgb(var(--glow) / 55%),
+    0 0 18px rgb(var(--glow) / 45%),
+    0 0 44px rgb(var(--glow) / 28%);
+
+  will-change: transform, box-shadow;
+  transition: box-shadow 0.35s var(--glow-ease), transform 0.35s var(--glow-ease),
+    color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s;
+
+  &[class*="bg-accent-alert"], &[class*="text-accent-alert"] {
+    --glow: 225 29 46;
+  }
+
+  &[class*="bg-accent-warn"], &[class*="text-accent-warn"] {
+    --glow: 245 166 35;
+  }
+
+  &:focus-visible {
+    transform: translate3d(0, -1px, 0);
+    box-shadow: var(--glow-shadow);
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      transform: translate3d(0, -1px, 0);
+      box-shadow: var(--glow-shadow);
+    }
+  }
+
+  &:active {
+    transform: translate3d(0, 0, 0) scale(0.98);
+    box-shadow: 0 0 12px rgb(var(--glow) / 45%);
+  }
+}

@@ -68,6 +68,7 @@ export function HeatmapViewer({ heatmaps, isPhoto = false }: { isPhoto?: boolean
         {heatmaps.map((hm, i) => (
           <button
             key={hm.frameNumber}
+            data-no-glow
             aria-pressed={i === selected}
             onClick={() => setSelected(i)}
             className={`rounded-lg overflow-hidden aspect-video border-2 transition-colors ${i === selected ? 'border-accent-alert' : 'border-border-subtle hover:border-text-muted'}`}
