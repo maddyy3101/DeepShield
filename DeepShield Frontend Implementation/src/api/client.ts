@@ -113,9 +113,9 @@ export const videosApi = {
     const { data } = await axiosInstance.post(`/api/videos/${videoId}/analyze`, undefined, { headers: { 'X-Inference-Request-Id': requestId } });
     return data;
   },
-  async getInferenceProgress(requestId: string): Promise<{ percent: number; stage: string }> {
-    const base = import.meta.env.VITE_INFERENCE_URL ?? 'http://localhost:8000';
-    return (await axios.get(`${base}/api/progress/${requestId}`)).data;
+  async getInferenceProgress(videoId: string, requestId: string): Promise<{ percent: number; stage: string }> {
+    const { data } = await axiosInstance.get(`/api/videos/${videoId}/progress`, { params: { requestId } });
+    return data;
   },
   async getAnalysis(videoId: string): Promise<AnalysisResponse | null> {
     const { data } = await axiosInstance.get(`/api/videos/${videoId}/analysis`);

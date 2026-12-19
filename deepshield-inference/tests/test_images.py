@@ -170,3 +170,26 @@ def test_measures_older_photo_without_classifier(photo, shared, monkeypatch):
     assert response.status_code == 200
     assert response.json()["artifactScores"] == pytest.approx({"lighting": 1, "blending": 0, "fft": 0})
     assert not list(shared.heatmaps_dir.glob("*/face_*.png"))
+
+
+@pytest.mark.parametrize("method,path", [
+    ("POST", "/api/analyze"), ("POST", "/api/analyze-image"),
+    ("POST", "/api/image-metrics"), ("GET", "/api/progress/request"),
+])
+def test_inference_endpoints_require_configured_key(shared, monkeypatch, method, path):
+    monkeypatch.setenv("INFERENCE_API_KEY", "test-internal-key")
+    monkeypatch.setattr(main, "VideoPipeline", lambda *_: shared)
+    accepted_status = 200 if method == "GET" else 422
+    with TestClient(main.app) as client:
+        assert client.get("/health").status_code == 200
+        assert client.request(method, path).status_code == 401
+        assert client.request(method, path, headers={"X-Internal-Key": "incorrect"}).status_code == 401
+        assert client.request(method, path, headers={"X-Internal-Key": "test-internal-key"}).status_code == accepted_status
+
+
+def test_key_is_optional_in_local_development(shared, monkeypatch, caplog):
+    monkeypatch.delenv("INFERENCE_API_KEY", raising=False)
+    monkeypatch.setattr(main, "VideoPipeline", lambda *_: shared)
+    with TestClient(main.app) as client:
+        assert client.get("/api/progress/request").status_code == 200
+    assert "INFERENCE_API_KEY is unset" in caplog.text

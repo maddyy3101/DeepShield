@@ -42,9 +42,10 @@ public class AnalysisService {
         try {
             Path file = Paths.get(v.getFilePath());
             boolean image = v.getMediaType() == Video.MediaType.IMAGE;
+            String inferenceRequestId = progressId(videoId, requestId);
             InferenceDtos.Response response = image
-                    ? client.analyzeImage(file, requestId)
-                    : client.analyze(file, requestId);
+                    ? client.analyzeImage(file, inferenceRequestId)
+                    : client.analyze(file, inferenceRequestId);
             var r = new AnalysisResult();
             r.setVideo(v);
             r.setPrediction(AnalysisResult.Prediction.valueOf(response.prediction().toUpperCase()));
@@ -80,6 +81,15 @@ public class AnalysisService {
             v.setAnalysisStatus(Video.AnalysisStatus.FAILED);
             throw e;
         }
+    }
+
+    public InferenceDtos.Progress progress(UUID videoId, User user, String requestId) {
+        videoService.getOwned(videoId, user);
+        return client.progress(progressId(videoId, requestId));
+    }
+
+    private String progressId(UUID videoId, String requestId) {
+        return videoId + "-" + requestId;
     }
 
     @Transactional

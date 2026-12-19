@@ -29,13 +29,14 @@ class InferenceClientTest {
         image = Files.write(directory.resolve("photo.jpg"), new byte[] {1});
         var builder = RestClient.builder().baseUrl("http://localhost");
         server = MockRestServiceServer.bindTo(builder).build();
-        client = new InferenceClient(builder.build(), 2);
+        client = new InferenceClient(builder, 2, "");
     }
 
     @Test
     void clientErrorIsNotRetriedAndKeepsDetail() {
         server.expect(requestTo("http://localhost/api/analyze-image"))
                 .andExpect(header("X-Inference-Request-Id", "request"))
+                .andExpect(headerDoesNotExist("X-Internal-Key"))
                 .andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body("{\"detail\":\"No face detected in the image\"}"));
@@ -63,5 +64,24 @@ class InferenceClientTest {
 
         assertThrows(AnalysisFailedException.class, () -> client.analyzeImage(image, "request"));
         server.verify();
+    }
+
+    @Test
+    void configuredKeyIsSentWithAllInferenceRequests() {
+        var builder = RestClient.builder().baseUrl("http://localhost");
+        var keyedServer = MockRestServiceServer.bindTo(builder).build();
+        var keyedClient = new InferenceClient(builder, 0, "test-internal-key");
+        for (String path : new String[] {"/api/analyze", "/api/analyze-image", "/api/image-metrics"}) {
+            keyedServer.expect(requestTo("http://localhost" + path)).andExpect(header("X-Internal-Key", "test-internal-key"))
+                    .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        }
+        keyedServer.expect(requestTo("http://localhost/api/progress/case-request"))
+                .andExpect(header("X-Internal-Key", "test-internal-key"))
+                .andRespond(withSuccess("{\"percent\":25,\"stage\":\"Analysing\"}", MediaType.APPLICATION_JSON));
+        keyedClient.analyze(image, "case-request");
+        keyedClient.analyzeImage(image, "case-request");
+        keyedClient.measurePhoto(image);
+        assertEquals(25, keyedClient.progress("case-request").percent());
+        keyedServer.verify();
     }
 }

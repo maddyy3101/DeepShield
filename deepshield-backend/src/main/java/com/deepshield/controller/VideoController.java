@@ -1,5 +1,6 @@
 package com.deepshield.controller;
 
+import com.deepshield.client.InferenceDtos.Progress;
 import com.deepshield.dto.ApiDtos.*;
 import com.deepshield.entity.User;
 import com.deepshield.service.*;
@@ -46,6 +47,11 @@ public class VideoController {
     public AnalysisResponse analyze(@PathVariable UUID id, @AuthenticationPrincipal User user, HttpServletRequest request,
             @RequestHeader(value = "X-Inference-Request-Id", required = false) String requestId) {
         return analysis.analyze(id, user, request.getRemoteAddr(), request.getHeader("User-Agent"), requestId == null ? UUID.randomUUID().toString() : requestId);
+    }
+
+    @GetMapping("/{id}/progress")
+    public Progress progress(@PathVariable UUID id, @AuthenticationPrincipal User user, @RequestParam String requestId) {
+        return analysis.progress(id, user, requestId);
     }
 
     @PostMapping("/{id}/analysis/photo-metrics")

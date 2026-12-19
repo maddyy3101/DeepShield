@@ -84,7 +84,7 @@ export default function IndividualAnalysis() {
       const requestId = crypto.randomUUID();
       progressPoll = window.setInterval(async () => {
         try {
-          const { percent, stage } = await videosApi.getInferenceProgress(requestId);
+          const { percent, stage } = await videosApi.getInferenceProgress(uploadId, requestId);
           if (isPhoto && (percent < 30 || percent === 100)) return;
           setUploadPct(percent);
           if (isPhoto) setPhotoStage(`${stage}…`);

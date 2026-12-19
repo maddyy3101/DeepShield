@@ -76,9 +76,9 @@ class AnalysisServiceTest {
                         "artifactScores", Map.of("lighting", 0.6, "blending", 0.2, "fft", 0.4)), "model");
         Path path = Path.of("sample");
         if (type == Video.MediaType.IMAGE) {
-            when(inferenceClient.analyzeImage(path, "request")).thenReturn(response);
+            when(inferenceClient.analyzeImage(path, id + "-request")).thenReturn(response);
         } else {
-            when(inferenceClient.analyze(path, "request")).thenReturn(response);
+            when(inferenceClient.analyze(path, id + "-request")).thenReturn(response);
         }
         when(analysisResultRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 

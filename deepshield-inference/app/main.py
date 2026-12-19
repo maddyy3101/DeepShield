@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import logging
+import os
+import secrets
 import shutil
 import tempfile
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -49,6 +51,9 @@ class ImageAnalysisResponse(AnalysisResponse):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    app.state.internal_key = os.getenv("INFERENCE_API_KEY", "").encode("utf-8")
+    if not app.state.internal_key:
+        LOGGER.warning("INFERENCE_API_KEY is unset. Inference endpoints are open to reachable clients.")
     HEATMAPS.mkdir(parents=True, exist_ok=True)
     app.state.pipeline = VideoPipeline(WEIGHTS, HEATMAPS)
     app.state.image_pipeline = ImagePipeline(app.state.pipeline)
@@ -57,8 +62,16 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="DeepShield Inference Service", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:8443"], allow_methods=["GET", "POST"], allow_headers=["*"])
+cors_origins = os.getenv("INFERENCE_CORS_ORIGINS", "http://localhost:8443")
+app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in cors_origins.split(",") if origin.strip()],
+                   allow_methods=["GET", "POST"], allow_headers=["*"])
 app.mount("/heatmaps", StaticFiles(directory=HEATMAPS), name="heatmaps")
+
+
+def require_internal_key(request: Request, x_internal_key: str | None = Header(default=None)) -> None:
+    expected = request.app.state.internal_key
+    if expected and not secrets.compare_digest(expected, (x_internal_key or "").encode("utf-8")):
+        raise HTTPException(status_code=401, detail="Authentication required")
 
 
 @app.get("/health")
@@ -66,12 +79,12 @@ def health() -> dict[str, str | bool]:
     return {"status": "ok", "modelVersion": MODEL_VERSION,
             "dfdcHeadLoaded": app.state.pipeline.model.spatial.has_dfdc_head}
 
-@app.get("/api/progress/{request_id}")
+@app.get("/api/progress/{request_id}", dependencies=[Depends(require_internal_key)])
 def progress(request_id: str) -> dict:
     return app.state.progress.get(request_id, {"percent": 0, "stage": "Waiting to start"})
 
 
-@app.post("/api/analyze", response_model=AnalysisResponse)
+@app.post("/api/analyze", response_model=AnalysisResponse, dependencies=[Depends(require_internal_key)])
 async def analyze(videoFile: UploadFile = File(...), x_inference_request_id: str | None = Header(default=None)) -> dict:
     request_id = x_inference_request_id or str(time.time_ns())
     app.state.progress[request_id] = {"percent": 1, "stage": "Receiving upload"}
@@ -117,7 +130,7 @@ async def validated_photo(upload: UploadFile):
         yield path
 
 
-@app.post("/api/image-metrics")
+@app.post("/api/image-metrics", dependencies=[Depends(require_internal_key)])
 async def measure_photo(imageFile: UploadFile = File(...)) -> dict[str, dict[str, float]]:
     try:
         async with validated_photo(imageFile) as path:
@@ -129,7 +142,7 @@ async def measure_photo(imageFile: UploadFile = File(...)) -> dict[str, dict[str
         await imageFile.close()
 
 
-@app.post("/api/analyze-image", response_model=ImageAnalysisResponse)
+@app.post("/api/analyze-image", response_model=ImageAnalysisResponse, dependencies=[Depends(require_internal_key)])
 async def analyze_image(imageFile: UploadFile = File(...),
                         x_inference_request_id: str | None = Header(default=None)) -> dict:
     request_id = x_inference_request_id or str(time.time_ns())

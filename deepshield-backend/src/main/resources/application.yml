@@ -34,6 +34,7 @@ app:
     report-dir: "${REPORT_DIR:./uploads/reports}"
     heatmap-dir: "${HEATMAP_DIR:./uploads/heatmaps}"
   inference:
+    api-key: "${INFERENCE_API_KEY:}"
     base-url: "${INFERENCE_URL:http://localhost:8000}"
     connect-timeout: 5s
     read-timeout: 5m

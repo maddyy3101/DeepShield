@@ -1,6 +1,7 @@
 package com.deepshield.controller;
 
 import com.deepshield.client.InferenceClient;
+import com.deepshield.client.InferenceDtos.Progress;
 import com.deepshield.client.InferenceDtos.Response;
 import com.deepshield.entity.Role;
 import com.deepshield.entity.User;
@@ -147,6 +148,21 @@ class VideoControllerTest {
         mvc.perform(options("/api/videos").header("Access-Control-Request-Method", "GET")
                 .header("Origin", "https://app.example.com"))
                 .andExpect(status().isOk()).andExpect(header().string("Access-Control-Allow-Origin", "https://app.example.com"));
+    }
+
+    @Test
+    void progressIsScopedToTheCaseAndRequiresOwnership() throws Exception {
+        User owner = user(Role.RoleName.INVESTIGATOR);
+        User other = user(Role.RoleName.INVESTIGATOR);
+        UUID caseId = video(owner, Video.MediaType.IMAGE).getId();
+        String requestId = UUID.randomUUID().toString();
+        mvc.perform(auth(get("/api/videos/{id}/progress", caseId).param("requestId", requestId), other))
+                .andExpect(status().isNotFound());
+        verifyNoInteractions(inference);
+
+        when(inference.progress(caseId + "-" + requestId)).thenReturn(new Progress(51, "Analysing", null));
+        mvc.perform(auth(get("/api/videos/{id}/progress", caseId).param("requestId", requestId), owner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.percent").value(51));
     }
 
     private User user(Role.RoleName name) {
