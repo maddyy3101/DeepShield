@@ -1,27 +1,28 @@
 import { useRef, useState } from 'react';
 import type { AnalysisResponse } from '../types/api';
-import { inferenceImageUrl, originalImageUrl } from '../api/heatmapImages';
+import { ReportImage, useReportImage } from './ReportImage';
 
-export function HeatmapViewer({ heatmaps, isPhoto = false }: { isPhoto?: boolean; heatmaps: AnalysisResponse['heatmaps'] }) {
+export function HeatmapViewer({ analysisId, heatmaps, isPhoto = false }: {
+  analysisId: string;
+  isPhoto?: boolean;
+  heatmaps: AnalysisResponse['heatmaps'];
+}) {
   const [selected, setSelected] = useState(0);
   const [sliderX, setSliderX] = useState(50);
   const [mode, setMode] = useState<'original' | 'overlay' | 'split'>('overlay');
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const [failedImages, setFailedImages] = useState<string[]>([]);
+  const activeIndex = Math.min(selected, heatmaps.length - 1);
+  const overlay = useReportImage(analysisId, activeIndex);
+  const original = useReportImage(analysisId, mode !== 'overlay' ? activeIndex : -1, true);
 
   if (heatmaps.length === 0) return <p className="text-sm text-text-muted">No face heatmaps are available.</p>;
-  const h = heatmaps[Math.min(selected, heatmaps.length - 1)];
+  const h = heatmaps[activeIndex];
   const label = isPhoto ? `Face ${h.frameNumber + 1}` : `Frame #${h.frameNumber}`;
-  const showImage = (url: string, alt: string, className: string) => (
-    <img src={url} alt={alt} className={className} onError={isPhoto
-      ? () => setFailedImages((images) => images.includes(url) ? images : [...images, url])
-      : url === originalImageUrl(h.imagePath)
-        ? (event) => { event.currentTarget.src = inferenceImageUrl(h.imagePath); }
-        : undefined} />
+  const showImage = (url: string | undefined, alt: string, className: string) => (
+    url ? <img src={url} alt={alt} className={className} /> : null
   );
-  const overlay = inferenceImageUrl(h.imagePath);
-  const original = originalImageUrl(h.imagePath);
+  const originalUrl = original?.url ?? (!isPhoto && original?.failed ? overlay?.url : undefined);
 
   const handleSliderMove = (e: React.MouseEvent) => {
     if (!containerRef.current) return;
@@ -43,13 +44,13 @@ export function HeatmapViewer({ heatmaps, isPhoto = false }: { isPhoto?: boolean
         className="relative rounded-xl overflow-hidden aspect-video bg-bg-surface-alt cursor-ew-resize"
         onMouseMove={mode === 'split' ? handleSliderMove : undefined}
       >
-        {mode === 'original' && showImage(original, `Original crop · ${label}`, 'w-full h-full object-contain')}
-        {mode === 'overlay' && showImage(overlay, `Grad-CAM heatmap · ${label}`, 'w-full h-full object-contain')}
+        {mode === 'original' && showImage(originalUrl, `Original crop · ${label}`, 'w-full h-full object-contain')}
+        {mode === 'overlay' && showImage(overlay?.url, `Grad-CAM heatmap · ${label}`, 'w-full h-full object-contain')}
         {mode === 'split' && (
           <>
-            {showImage(overlay, `Grad-CAM heatmap · ${label}`, 'absolute inset-0 w-full h-full object-contain')}
+            {showImage(overlay?.url, `Grad-CAM heatmap · ${label}`, 'absolute inset-0 w-full h-full object-contain')}
             <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `inset(0 ${100 - sliderX}% 0 0)` }}>
-               {showImage(original, `Original crop · ${label}`, 'w-full h-full object-contain')}
+               {showImage(originalUrl, `Original crop · ${label}`, 'w-full h-full object-contain')}
             </div>
             <div className="absolute top-0 bottom-0" style={{ left: `${sliderX}%`, width: 2, backgroundColor: '#E11D2E', transform: 'translateX(-50%)' }}>
               <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-accent-alert border-2 border-white" />
@@ -61,8 +62,7 @@ export function HeatmapViewer({ heatmaps, isPhoto = false }: { isPhoto?: boolean
         </div>
       </div>
       <p className="text-xs text-text-muted mt-2">Grad-CAM overlay generated from the face crop analysed by the DFDC classifier.</p>
-      {isPhoto && ((mode !== 'original' && failedImages.includes(overlay)) ||
-                   (mode !== 'overlay' && failedImages.includes(original))) &&
+      {isPhoto && ((mode !== 'original' && overlay?.failed) || (mode !== 'overlay' && original?.failed)) &&
         <p role="alert" className="text-sm text-accent-alert mt-2">Could not load the face image.</p>}
       {(!isPhoto || heatmaps.length > 1) && <div className="grid grid-cols-4 gap-2 mt-4">
         {heatmaps.map((hm, i) => (
@@ -72,7 +72,7 @@ export function HeatmapViewer({ heatmaps, isPhoto = false }: { isPhoto?: boolean
             onClick={() => setSelected(i)}
             className={`rounded-lg overflow-hidden aspect-video border-2 transition-colors ${i === selected ? 'border-accent-alert' : 'border-border-subtle hover:border-text-muted'}`}
           >
-            <img src={inferenceImageUrl(hm.imagePath)} alt={isPhoto ? `Face ${hm.frameNumber + 1}` : `Frame ${hm.frameNumber}`} className="w-full h-full object-cover" />
+            <ReportImage analysisId={analysisId} index={i} alt={isPhoto ? `Face ${hm.frameNumber + 1}` : `Frame ${hm.frameNumber}`} className="w-full h-full object-cover" />
           </button>
         ))}
       </div>}

@@ -193,3 +193,14 @@ def test_key_is_optional_in_local_development(shared, monkeypatch, caplog):
     with TestClient(main.app) as client:
         assert client.get("/api/progress/request").status_code == 200
     assert "INFERENCE_API_KEY is unset" in caplog.text
+
+
+def test_inference_does_not_serve_saved_images(shared, monkeypatch, tmp_path):
+    images = tmp_path / "heatmaps"
+    images.mkdir()
+    Image.new("RGB", (1, 1)).save(images / "saved.png")
+    monkeypatch.setattr(main, "HEATMAPS", images)
+    monkeypatch.setattr(main, "VideoPipeline", lambda *_: shared)
+    with TestClient(main.app) as client:
+        assert client.get("/heatmaps/saved.png").status_code == 404
+    assert not any(route.path == "/heatmaps" for route in main.app.routes)

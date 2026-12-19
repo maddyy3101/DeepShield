@@ -121,6 +121,8 @@ export VITE_BACKEND_URL="${VITE_BACKEND_URL:-http://localhost:${backend_port}}"
 export VITE_USE_MOCK_API="${VITE_USE_MOCK_API:-false}"
 export VITE_PORT="$frontend_port"
 export INFERENCE_URL="${INFERENCE_URL:-http://localhost:${inference_port}}"
+export INFERENCE_HEATMAP_DIR="${INFERENCE_HEATMAP_DIR:-${HEATMAP_DIR:-$INFERENCE_DIR/heatmaps}}"
+export HEATMAP_DIR="${HEATMAP_DIR:-$INFERENCE_HEATMAP_DIR}"
 
 frontend_runner=""
 backend_runner=""

@@ -32,7 +32,7 @@ app:
   storage:
     video-dir: "${VIDEO_DIR:./uploads/videos}"
     report-dir: "${REPORT_DIR:./uploads/reports}"
-    heatmap-dir: "${HEATMAP_DIR:./uploads/heatmaps}"
+    heatmap-dir: "${HEATMAP_DIR:../deepshield-inference/heatmaps}"
   inference:
     api-key: "${INFERENCE_API_KEY:}"
     base-url: "${INFERENCE_URL:http://localhost:8000}"

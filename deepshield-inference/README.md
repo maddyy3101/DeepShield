@@ -1,6 +1,6 @@
 # DeepShield Inference Service
 
-Python 3.11/FastAPI service for `POST /api/analyze`. It uses Decord/FFmpeg for video decoding, MTCNN for face cropping, the DFDC EfficientNet-B7 classifier for the binary verdict, and Grad-CAM for explainability. Generated overlay and original face-crop PNGs are written under `heatmaps/` and exposed at `/heatmaps/...`.
+Python 3.11/FastAPI service for `POST /api/analyze`. It uses Decord/FFmpeg for video decoding, MTCNN for face cropping, the DFDC EfficientNet-B7 classifier for the binary verdict, and Grad-CAM for explainability. It writes overlays and original face crops to `INFERENCE_HEATMAP_DIR`, which defaults to this service's `heatmaps/` directory. Set the backend's `HEATMAP_DIR` to the same storage directory and mount a shared volume when running the services in separate containers.
 
 ## Install and run
 
@@ -18,7 +18,7 @@ The checkpoint is from Seferbekov's *DFDC Deepfake Detection Challenge 1st place
 
 When the checkpoint is present, the spatial CNN and DFDC binary classifier head are trained weights. The attention, frequency/DCT branch, temporal BiLSTM/Transformer, and attribution head are newly initialized and untrained. The API therefore reports the trained DFDC binary/per-frame scores separately from deterministic visual artifact signals; artifact and attribution values are not independently validated classifier confidence.
 
-`heatmapImages` are relative paths such as `heatmaps/<request-id>/frame_0042.png`. The frontend resolves them against `VITE_INFERENCE_URL` (default `http://localhost:8000`). The matching original face crop is available as `frame_0042_original.png`.
+`heatmapImages` carries storage paths such as `heatmaps/<request-id>/frame_0042.png`. The backend serves the overlay at `/api/analysis/{analysisId}/heatmaps/{index}` and serves the matching original face crop when `original=true` is present. Both requests require access to the case.
 
 Set `INFERENCE_API_KEY` to the same value on the backend and inference service. Analysis, photo metrics,
 and progress require `X-Internal-Key` when a key is configured. `/health` remains public. Without a key,
@@ -31,6 +31,7 @@ using `INFERENCE_HOST` and restrict port 8000 to trusted clients.
 - `GET /health` — service and model health
 - `GET /api/progress/{request_id}` — current percentage and stage
 - `POST /api/analyze` — multipart upload using the `videoFile` field
-- `GET /heatmaps/{request_id}/{file}` — generated PNG asset
+- `POST /api/analyze-image` — photo analysis using the `imageFile` field
+- `POST /api/image-metrics` — visual measurements using the `imageFile` field
 
 The backend must be configured with `INFERENCE_URL=http://localhost:8000`. There is no mock-analysis fallback in the backend; inference failures are returned to the caller and logged.

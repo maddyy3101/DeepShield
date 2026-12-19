@@ -134,12 +134,27 @@ public class AnalysisService {
 
     @Transactional(readOnly = true)
     public ReportData getForReport(UUID id, User user) {
-        var result = results.findById(id).orElseThrow(VideoNotFoundException::new);
+        var result = findReport(id);
         var video = videoService.getOwned(result.getVideo().getId(), user);
         return new ReportData(video, toResponse(result));
     }
 
     public record ReportData(Video video, AnalysisResponse response) {}
+
+    @Transactional(readOnly = true)
+    public String getHeatmapPath(UUID analysisId, int index, User user) {
+        var result = findReport(analysisId);
+        videoService.getOwned(result.getVideo().getId(), user);
+        var images = heatmaps.findByAnalysisResultIdOrderByFrameNumberAscIdAsc(analysisId);
+        if (index < 0 || index >= images.size()) {
+            throw new VideoNotFoundException();
+        }
+        return images.get(index).getImagePath();
+    }
+
+    private AnalysisResult findReport(UUID analysisId) {
+        return results.findById(analysisId).orElseThrow(VideoNotFoundException::new);
+    }
 
     /** Returns the analysis for a given video ID (used by GET /api/videos/{id}/analysis). */
     @Transactional(readOnly = true)
@@ -153,7 +168,7 @@ public class AnalysisService {
         var artifactResponses = artifacts.findByAnalysisResultId(analysis.getId()).stream()
                 .map(artifactMapper::toResponse)
                 .toList();
-        var heatmapResponses = heatmaps.findByAnalysisResultId(analysis.getId()).stream()
+        var heatmapResponses = heatmaps.findByAnalysisResultIdOrderByFrameNumberAscIdAsc(analysis.getId()).stream()
                 .map(heatmapMapper::toResponse)
                 .toList();
         return analysisResultMapper.toResponse(analysis, artifactResponses, heatmapResponses);

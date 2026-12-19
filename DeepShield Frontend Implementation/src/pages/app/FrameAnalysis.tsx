@@ -2,13 +2,10 @@ import { useCallback, useState } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
 import { ArrowLeft, AlertTriangle, RotateCcw } from 'lucide-react';
 import { videosApi } from '../../api/client';
+import { ReportImage, useReportImage } from '../../components/ReportImage';
 import { useApiQuery } from '../../hooks/useApiQuery';
 import { useAuthStore } from '../../store/authStore';
 import type { HeatmapResponse } from '../../types/api';
-
-const inferenceImageUrl = (path: string) => path.startsWith('http')
-  ? path
-  : `${import.meta.env.VITE_INFERENCE_URL ?? 'http://localhost:8000'}/${path.replace(/^\//, '')}`;
 
 function frameScore(heatmap: HeatmapResponse): number | null {
   if (!heatmap.description) return null;
@@ -18,10 +15,6 @@ function frameScore(heatmap: HeatmapResponse): number | null {
   } catch {
     return null;
   }
-}
-
-function originalPath(path: string) {
-  return path.replace(/\.png(?=($|\?))/, '_original.png');
 }
 
 export default function FrameAnalysis({ individual = false }: { individual?: boolean }) {
@@ -51,16 +44,14 @@ function FrameViewer({ id, reportPath }: { id?: string; reportPath: string }) {
   const frames = analysis?.heatmaps ?? [];
   const activeIndex = Math.min(selected, Math.max(0, frames.length - 1));
   const frame = frames[activeIndex];
+  const overlay = useReportImage(analysis?.id, frame ? activeIndex : -1);
+  const original = useReportImage(analysis?.id, frame && viewMode !== 'heatmap' ? activeIndex : -1, true);
+  const originalUrl = original?.url ?? (original?.failed ? overlay?.url : undefined);
   const score = frame ? frameScore(frame) : null;
   const suspicious = score != null && score >= 0.5;
   const signalRows = (analysis?.artifacts ?? []).map((artifact) => ({
     label: artifact.type.replace(/_/g, ' '), value: artifact.confidence,
   }));
-  const showOriginalFallback = (event: React.SyntheticEvent<HTMLImageElement>) => {
-    event.currentTarget.onerror = null;
-    event.currentTarget.src = inferenceImageUrl(frame!.imagePath);
-  };
-
   if (data?.id === id && data?.isPhoto) return <Navigate to={reportPath} replace />;
 
   return (
@@ -90,16 +81,16 @@ function FrameViewer({ id, reportPath }: { id?: string; reportPath: string }) {
               {(['original', 'heatmap', 'split'] as const).map((mode) => <button key={mode} onClick={() => setViewMode(mode)} className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${viewMode === mode ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}>{mode.charAt(0).toUpperCase() + mode.slice(1)}</button>)}
             </div>
             <div className="relative rounded-2xl overflow-hidden aspect-video bg-bg-surface-alt">
-              {viewMode === 'original' && <img src={inferenceImageUrl(originalPath(frame.imagePath))} onError={showOriginalFallback} alt={`Original face crop from frame ${frame.frameNumber}`} className="w-full h-full object-contain" />}
-              {viewMode === 'heatmap' && <img src={inferenceImageUrl(frame.imagePath)} alt={`Grad-CAM heatmap for frame ${frame.frameNumber}`} className="w-full h-full object-contain" />}
+              {viewMode === 'original' && originalUrl && <img src={originalUrl} alt={`Original face crop from frame ${frame.frameNumber}`} className="w-full h-full object-contain" />}
+              {viewMode === 'heatmap' && overlay?.url && <img src={overlay.url} alt={`Grad-CAM heatmap for frame ${frame.frameNumber}`} className="w-full h-full object-contain" />}
               {viewMode === 'split' && <>
-                <img src={inferenceImageUrl(frame.imagePath)} alt={`Grad-CAM heatmap for frame ${frame.frameNumber}`} className="absolute inset-0 w-full h-full object-contain" />
-                <div className="absolute inset-y-0 left-0 w-1/2 overflow-hidden"><img src={inferenceImageUrl(originalPath(frame.imagePath))} onError={showOriginalFallback} alt={`Original face crop from frame ${frame.frameNumber}`} className="w-[200%] max-w-none h-full object-contain object-left" /></div>
+                {overlay?.url && <img src={overlay.url} alt={`Grad-CAM heatmap for frame ${frame.frameNumber}`} className="absolute inset-0 w-full h-full object-contain" />}
+                <div className="absolute inset-y-0 left-0 w-1/2 overflow-hidden">{originalUrl && <img src={originalUrl} alt={`Original face crop from frame ${frame.frameNumber}`} className="w-[200%] max-w-none h-full object-contain object-left" />}</div>
                 <div className="absolute inset-y-0 left-1/2 w-0.5 bg-accent-alert" />
               </>}
               <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-bg-base to-transparent flex items-center justify-between"><span className="text-xs font-medium">Frame #{frame.frameNumber}</span>{score != null && <span className={`text-xs font-bold px-2 py-0.5 rounded ${suspicious ? 'text-accent-alert bg-accent-alert/10' : 'text-accent-trust bg-accent-trust/10'}`}>{suspicious ? 'SUSPICIOUS' : 'LOW SIGNAL'} — {Math.round(score * 100)}%</span>}</div>
             </div>
-            <div className="mt-4 relative"><div className="flex gap-1.5 overflow-x-auto pb-2">{frames.map((item, index) => { const itemScore = frameScore(item); return <button key={item.frameNumber} onClick={() => setSelected(index)} className={`relative flex-shrink-0 rounded-lg overflow-hidden border-2 transition-colors ${index === activeIndex ? 'border-accent-alert' : (itemScore ?? 0) >= .5 ? 'border-accent-warn/60 hover:border-accent-warn' : 'border-border-subtle hover:border-text-muted'}`} style={{ width: 64, height: 36 }}><img src={inferenceImageUrl(item.imagePath)} alt={`Frame ${item.frameNumber}`} className="w-full h-full object-cover" /></button>; })}</div></div>
+            <div className="mt-4 relative"><div className="flex gap-1.5 overflow-x-auto pb-2">{frames.map((item, index) => { const itemScore = frameScore(item); return <button key={item.frameNumber} onClick={() => setSelected(index)} className={`relative flex-shrink-0 rounded-lg overflow-hidden border-2 transition-colors ${index === activeIndex ? 'border-accent-alert' : (itemScore ?? 0) >= .5 ? 'border-accent-warn/60 hover:border-accent-warn' : 'border-border-subtle hover:border-text-muted'}`} style={{ width: 64, height: 36 }}><ReportImage analysisId={analysis?.id} index={index} alt={`Frame ${item.frameNumber}`} className="w-full h-full object-cover" /></button>; })}</div></div>
           </div>
           <div className="space-y-4">
             <div className={`p-5 rounded-xl border ${suspicious ? 'border-accent-alert/30 bg-accent-alert/5' : 'border-border-subtle bg-bg-surface'}`}>

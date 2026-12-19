@@ -98,10 +98,10 @@ function ReportDetail({ analysis, isPhoto }: { analysis: AnalysisResponse; isPho
       {isPhoto && (
         <div className="p-5 mb-4 rounded-2xl bg-bg-surface border border-border-subtle">
           <h3 className="font-['Space_Grotesk'] font-bold mb-3">Face heatmaps</h3>
-          <HeatmapViewer heatmaps={analysis.heatmaps} isPhoto />
+          <HeatmapViewer analysisId={analysis.id} heatmaps={analysis.heatmaps} isPhoto />
         </div>
       )}
-      {isPhoto && <PhotoMetrics key={analysis.id} videoId={analysis.videoId} artifacts={analysis.artifacts} heatmaps={analysis.heatmaps} />}
+      {isPhoto && <PhotoMetrics key={analysis.id} analysisId={analysis.id} videoId={analysis.videoId} artifacts={analysis.artifacts} heatmapCount={analysis.heatmaps.length} />}
 
       {/* Artifacts */}
       {!isPhoto && <div className="mb-4">

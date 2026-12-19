@@ -13,7 +13,6 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .image_pipeline import MAX_IMAGE_BYTES, ImagePipeline, PhotoError
@@ -22,7 +21,7 @@ from .pipeline import MODEL_VERSION, VideoPipeline
 logging.basicConfig(level=logging.INFO)
 LOGGER = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
-HEATMAPS = ROOT / "heatmaps"
+HEATMAPS = Path(os.environ.get("INFERENCE_HEATMAP_DIR", ROOT / "heatmaps"))
 WEIGHTS = ROOT / "weights" / "final_999_DeepFakeClassifier_tf_efficientnet_b7_ns_0_23"
 HEATMAPS.mkdir(parents=True, exist_ok=True)
 
@@ -65,7 +64,6 @@ app = FastAPI(title="DeepShield Inference Service", lifespan=lifespan)
 cors_origins = os.getenv("INFERENCE_CORS_ORIGINS", "http://localhost:8443")
 app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in cors_origins.split(",") if origin.strip()],
                    allow_methods=["GET", "POST"], allow_headers=["*"])
-app.mount("/heatmaps", StaticFiles(directory=HEATMAPS), name="heatmaps")
 
 
 def require_internal_key(request: Request, x_internal_key: str | None = Header(default=None)) -> None:

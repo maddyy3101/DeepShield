@@ -1,6 +1,7 @@
 package com.deepshield.service;
 
 import com.deepshield.exception.Exceptions.StorageException;
+import com.deepshield.exception.Exceptions.VideoNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -8,9 +9,11 @@ import java.io.*;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
+import java.util.regex.Pattern;
 
 @Service
 public class StorageService {
+    private static final Pattern HEATMAP_PATH = Pattern.compile("/?heatmaps/([a-zA-Z0-9_-]+)/((?:face|frame)_[0-9]+)\\.png");
     private final Path videos, reports, heatmaps;
 
     public StorageService(@Value("${app.storage.video-dir}") String v, @Value("${app.storage.report-dir}") String r,
@@ -52,6 +55,27 @@ public class StorageService {
 
     public Path report(UUID id) {
         return reports.resolve("investigation-" + id + ".pdf");
+    }
+
+    public Path heatmap(String storedPath, boolean original) {
+        var match = HEATMAP_PATH.matcher(storedPath);
+        if (!match.matches()) {
+            throw new VideoNotFoundException();
+        }
+        try {
+            Path root = heatmaps.toRealPath();
+            String name = match.group(2) + (original ? "_original.png" : ".png");
+            Path path = root.resolve(match.group(1)).resolve(name);
+            Path resolved = path.toRealPath();
+            if (resolved.equals(path) && Files.isRegularFile(resolved)) {
+                return resolved;
+            }
+        } catch (NoSuchFileException e) {
+            throw new VideoNotFoundException();
+        } catch (IOException e) {
+            throw new StorageException("Could not read heatmap", e);
+        }
+        throw new VideoNotFoundException();
     }
 
     public void delete(String path) {

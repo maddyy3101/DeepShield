@@ -151,6 +151,12 @@ export const adminApi = {
 };
 
 export const reportsApi = {
+  async loadHeatmap(analysisId: string, index: number, original: boolean, signal: AbortSignal): Promise<Blob> {
+    const { data } = await axiosInstance.get<Blob>(`/api/analysis/${analysisId}/heatmaps/${index}`, {
+      params: { original }, responseType: 'blob', signal,
+    });
+    return data;
+  },
   async downloadPdf(analysisId: string): Promise<Blob> {
     const { data } = await axiosInstance.get(`/api/reports/${analysisId}/pdf`, { responseType: 'blob' });
     return data;
