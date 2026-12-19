@@ -30,7 +30,14 @@ public class PdfReportService {
     private static final Set<String> AUDIT_ACTIONS = Set.of("UPLOAD", "ANALYSIS", "DOWNLOAD_REPORT", "DELETE");
     private static final Set<String> DISPLAYED_METRICS = Set.of("imageWidth", "imageHeight", "framesAnalyzed",
             "facesDetected", "facesAnalyzed", "inputSize", "threshold", "backboneSource", "binaryHeadSource",
-            "frameScores", "faceBoxes");
+            "frameScores", "faceBoxes", "modelSignal", "artifactScores", "headsUntrained");
+    private static final String UNTRAINED_WARNING = "The DFDC classifier head was not loaded; the verdict is not reliable.";
+    private static final List<Statistic> STATISTICS = List.of(
+            new Statistic("Brightness deviation", "lighting", Artifact.Type.LIGHTING),
+            new Statistic("Frequency energy", "fft", Artifact.Type.FREQUENCY),
+            new Statistic("Frame-score variability", "eyeBlink", Artifact.Type.EYE_BLINK),
+            new Statistic("Brightness variability", "headPose", Artifact.Type.HEAD_POSE),
+            new Statistic("Blend of frequency and score variability", "blending", Artifact.Type.FACE_BLENDING));
 
     private final ArtifactRepository artifacts;
     private final HeatmapRepository heatmaps;
@@ -63,12 +70,13 @@ public class PdfReportService {
             evidence(pdf, media, photo, metrics);
             analysisDetails(pdf, analysis, photo, metrics);
 
-            findings(pdf, id, photo, metrics, scores);
+            findings(pdf, photo, metrics, scores);
             visualEvidence(pdf, photo, storedMaps, scores);
 
             methodology(pdf, photo, metrics);
             custody(pdf, media.getId(), id);
             appendix(pdf, metrics);
+            if (!photo) statistics(pdf, id, metrics);
 
             pdf.newPage();
             integrity(pdf, analysis, generatedAt);
@@ -87,24 +95,33 @@ public class PdfReportService {
                 new Row("Generated at", time(generatedAt)),
                 new Row("Generated for", person(requester, true, true))));
         var prediction = analysis.getPrediction() == null ? AnalysisResult.Prediction.INCONCLUSIVE : analysis.getPrediction();
+        boolean untrained = "untrained".equals(metrics.get("binaryHeadSource"));
+        boolean trained = photo || "dfdc-trained".equals(metrics.get("binaryHeadSource"));
         String explanation = switch (prediction) {
-            case FAKE -> photo
-                    ? "The highest estimated manipulation probability among the analysed faces."
-                    : "The model’s estimated probability of face manipulation across the scored video crops.";
-            case REAL -> photo
-                    ? "One minus the highest estimated manipulation probability among the analysed faces."
-                    : "The model’s estimated probability for the REAL class across the scored video crops.";
+            case FAKE, REAL -> photo
+                    ? (prediction == AnalysisResult.Prediction.FAKE
+                            ? "The highest estimated manipulation probability among the analysed faces."
+                            : "One minus the highest estimated manipulation probability among the analysed faces.")
+                    : trained
+                            ? "The video-level probability assigned to the predicted class."
+                            : "The video-level softmax score assigned to the predicted class.";
             case INCONCLUSIVE -> "The analysis did not yield a REAL or FAKE verdict.";
         };
-        pdf.sectionText("1. Executive summary", "Confidence: " + percent(analysis.getConfidence()) + ". " + explanation);
-        pdf.verdict(prediction.name());
-        pdf.text("This is a model estimate, not proof of authenticity or manipulation. "
+        var summary = new ArrayList<>(List.of("Verdict confidence: " + percent(analysis.getConfidence()) + ". " + explanation));
+        if (!photo) {
+            String mean = percent(metrics.get("modelSignal"));
+            summary.add("Mean score across all analysed frames: " + mean + ". "
+                    + (trained ? "This averages the individual frame probabilities for manipulation."
+                            : "This averages the individual frame scores and is capped at 100%."));
+        }
+        summary.add("This is a model estimate, not proof of authenticity or manipulation. "
                 + "It should be reviewed by a qualified examiner.");
         if (!photo && (metrics.containsKey("framesAnalyzed") || selected > 0)) {
-            pdf.text("Frames sampled: " + display(metrics.get("framesAnalyzed")) + ". Frames scored: "
+            summary.add("Frames sampled: " + display(metrics.get("framesAnalyzed")) + ". Frames scored: "
                     + display(metrics.get("facesDetected")) + ". Frames selected for review: "
                     + (selected > 0 ? selected : MISSING) + ".");
         }
+        pdf.summary("1. Executive summary", prediction.name(), untrained ? UNTRAINED_WARNING : null, summary);
     }
 
     private void evidence(PdfLayout pdf, Video media, boolean photo, Map<String, Object> metrics) {
@@ -175,33 +192,51 @@ public class PdfReportService {
         }
     }
 
-    private void findings(PdfLayout pdf, UUID id, boolean photo, Map<String, Object> metrics,
+    private void findings(PdfLayout pdf, boolean photo, Map<String, Object> metrics,
                           Map<Integer, Double> scores) {
         if (scores.isEmpty()) {
             pdf.sectionText("4. Findings", photo ? "Face scores: " + MISSING : "Selected frame scores: " + MISSING);
         } else {
             Map<?, ?> boxes = metrics.get("faceBoxes") instanceof Map<?, ?> map ? map : Map.of();
-            var rows = scores.entrySet().stream().map(entry -> {
+            var entries = scores.entrySet().stream();
+            if (!photo) entries = entries.sorted(Map.Entry.<Integer, Double>comparingByValue(
+                    Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Map.Entry.comparingByKey()));
+            var rows = entries.map(entry -> {
                 int number = entry.getKey();
                 String value = percent(entry.getValue());
                 return photo ? new String[] {label(true, number), value, display(boxes.get(Integer.toString(number)))}
                         : new String[] {Integer.toString(number), value};
             }).toList();
-            pdf.grid("4. Findings", photo ? new String[] {"Face", "Score", "Face crop box"}
-                    : new String[] {"Selected frame", "Score"}, photo ? new float[] {1, 1, 2} : new float[] {2, 1}, rows);
-        }
-        if (!photo) {
-            pdf.sectionText("Auxiliary indicators", "These indicators are fixed-formula visual signals computed "
-                    + "from the sampled frames. They are not trained classifiers and are shown for context only. "
-                    + "They are calculated separately from the verdict.");
-            var rows = artifacts.findByAnalysisResultId(id).stream().map(artifact -> new String[] {
-                    display(artifact.getType()).replace('_', ' '), artifact.isDetected() ? "Yes" : "No",
-                    percent(artifact.getConfidence()), display(artifact.getRemarks())}).toList();
-            if (rows.isEmpty()) pdf.text(MISSING);
-            else pdf.grid(null, new String[] {"Type", "Detected", "Signal score", "Remarks"},
-                    new float[] {1.35f, 0.8f, 0.85f, 2.55f}, rows);
+            Object analysed = metrics.get("facesDetected");
+            String highest = analysed instanceof Number count && count.intValue() >= scores.size()
+                    ? "Highest-scoring frames (" + scores.size() + " of " + count.intValue() + " analysed)"
+                    : "Highest-scoring frames";
+            pdf.grid(photo ? "4. Findings" : "4. Findings · " + highest,
+                    photo ? new String[] {"Face", "Score", "Face crop box"} : new String[] {"Frame", "Score"},
+                    photo ? new float[] {1, 1, 2} : new float[] {2, 1}, rows);
         }
     }
+
+    private void statistics(PdfLayout pdf, UUID id, Map<String, Object> metrics) {
+        Map<?, ?> recorded = metrics.get("artifactScores") instanceof Map<?, ?> map ? map : Map.of();
+        var saved = new EnumMap<Artifact.Type, Double>(Artifact.Type.class);
+        for (Artifact artifact : artifacts.findByAnalysisResultId(id)) {
+            if (artifact.getType() != null) saved.put(artifact.getType(), artifact.getConfidence());
+        }
+        var rows = new ArrayList<Row>();
+        for (Statistic statistic : STATISTICS) {
+            Double value = score(recorded.get(statistic.key()));
+            if (value == null) value = score(saved.get(statistic.type()));
+            if (value != null) rows.add(new Row(statistic.label(), String.format(Locale.ROOT, "%.2f", value)));
+        }
+        if (!rows.isEmpty()) {
+            pdf.data("Supplementary image statistics (not used in the verdict)", "Statistic", rows,
+                    "These are fixed formulas computed from the sampled face crops. "
+                            + "They are not trained classifiers and do not influence the verdict.");
+        }
+    }
+
+    private record Statistic(String label, String key, Artifact.Type type) {}
 
     private void visualEvidence(PdfLayout pdf, boolean photo, List<Heatmap> heatmaps, Map<Integer, Double> scores) {
         if (heatmaps.isEmpty()) {

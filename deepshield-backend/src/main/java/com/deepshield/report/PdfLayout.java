@@ -44,30 +44,52 @@ final class PdfLayout implements AutoCloseable {
         paragraph(text, 10, fonts.regular(), INK);
     }
 
-    void verdict(String verdict) {
-        var badge = table(1);
-        var cell = cell(verdict, 11, fonts.bold(), Color.WHITE, ACCENT);
-        cell.setHorizontalAlignment(Element.ALIGN_CENTER);
-        badge.addCell(cell);
-        badge.setWidthPercentage(25);
-        badge.setHorizontalAlignment(Element.ALIGN_LEFT);
-        add(badge);
-    }
-
-    void sectionText(String heading, String text) {
+    void summary(String heading, String verdict, String warning, List<String> paragraphs) {
         var block = table(1);
         block.setKeepTogether(true);
         block.addCell(headingCell(heading, 1));
-        var body = cell(text, 10, fonts.regular(), INK, Color.WHITE);
-        body.setBorder(Rectangle.NO_BORDER);
-        body.setPaddingLeft(0);
-        block.addCell(body);
+        var badge = cell(verdict, 11, fonts.bold(), Color.WHITE, ACCENT);
+        badge.setHorizontalAlignment(Element.ALIGN_CENTER);
+        block.addCell(badge);
+        if (warning != null) {
+            block.addCell(cell(warning, 10, fonts.bold(), new Color(126, 35, 28), new Color(255, 239, 234)));
+        }
+        paragraphs.forEach(text -> block.addCell(proseCell(text, 1)));
         add(block);
     }
 
+    void sectionText(String heading, String... paragraphs) {
+        var block = table(1);
+        block.setKeepTogether(true);
+        block.addCell(headingCell(heading, 1));
+        for (String text : paragraphs) block.addCell(proseCell(text, 1));
+        add(block);
+    }
+
+    private PdfPCell proseCell(String text, int columns) {
+        var body = cell(text, 10, fonts.regular(), INK, Color.WHITE);
+        body.setColspan(columns);
+        body.setBorder(Rectangle.NO_BORDER);
+        body.setPadding(0);
+        body.setPaddingBottom(6);
+        return body;
+    }
+
     void data(String heading, String label, List<Row> rows) {
-        var table = table(2, 1, 2.65f);
-        headers(table, heading, label, "Value");
+        data(heading, label, rows, null);
+    }
+
+    void data(String heading, String label, List<Row> rows, String note) {
+        var table = table(2, note == null ? 1 : 1.7f, 2.65f);
+        if (note == null) {
+            headers(table, heading, label, "Value");
+        } else {
+            table.setKeepTogether(true);
+            table.addCell(headingCell(heading, 2));
+            table.addCell(proseCell(note, 2));
+            table.addCell(cell(label, 10, fonts.bold(), INK, SHADE));
+            table.addCell(cell("Value", 10, fonts.bold(), INK, SHADE));
+        }
         for (int index = 0; index < rows.size(); index++) {
             Row row = rows.get(index);
             Color background = index % 2 == 0 ? Color.WHITE : SHADE;
