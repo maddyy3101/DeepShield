@@ -40,6 +40,11 @@ function refreshSession(refreshToken: string): Promise<TokenResponse> {
   return result;
 }
 
+function endExpiredSession() {
+  useAuthStore.getState().logout();
+  window.location.assign('/get-started');
+}
+
 axiosInstance.interceptors.response.use(
   (res) => res,
   async (error) => {
@@ -54,9 +59,8 @@ axiosInstance.interceptors.response.use(
       }
       const refreshToken = sessionStorage.getItem('refreshToken');
       if (!refreshToken) {
-        if (!isReportDownload) {
-          useAuthStore.getState().logout();
-          window.location.assign('/login');
+        if (!isReportDownload && accessToken) {
+          endExpiredSession();
         }
         return Promise.reject(error);
       }
@@ -65,8 +69,7 @@ axiosInstance.interceptors.response.use(
         return axiosInstance(original);
       } catch (e) {
         if (!isReportDownload && sessionStorage.getItem('refreshToken') === refreshToken) {
-          useAuthStore.getState().logout();
-          window.location.assign('/login');
+          endExpiredSession();
         }
         return Promise.reject(isReportDownload ? error : e);
       }

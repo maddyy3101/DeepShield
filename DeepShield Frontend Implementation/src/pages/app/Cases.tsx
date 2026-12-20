@@ -52,6 +52,7 @@ export default function Cases() {
         {['ALL', 'PENDING', 'PROCESSING', 'COMPLETED', 'FAILED'].map((f) => (
           <button
             key={f}
+            data-glow="alert"
             onClick={() => setStatusFilter(f)}
             className={`text-xs px-3 py-1 rounded-lg transition-colors ${statusFilter === f ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}
           >
@@ -64,6 +65,7 @@ export default function Cases() {
         {([['ALL', 'All'], ['VIDEO', 'Video'], ['IMAGE', 'Photo']] as const).map(([value, label]) => (
           <button
             key={value}
+            data-glow="alert"
             aria-pressed={mediaFilter === value}
             onClick={() => setMediaFilter(value)}
             className={`text-xs px-3 py-1 rounded-lg transition-colors ${mediaFilter === value ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}

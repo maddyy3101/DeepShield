@@ -11,7 +11,7 @@ interface Props {
 export default function RouteGuard({ children, requireAdmin = false, requireIndividual = false, disallowInvestigator = false }: Props) {
   const { isAuthenticated, user, userType } = useAuthStore();
 
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) return <Navigate to="/get-started" replace />;
   if (requireAdmin && user?.role !== 'ADMIN') return <Navigate to="/app/dashboard" replace />;
   if (requireIndividual && userType !== 'individual') return <Navigate to="/app/dashboard" replace />;
   if (disallowInvestigator && user?.role === 'INVESTIGATOR') {

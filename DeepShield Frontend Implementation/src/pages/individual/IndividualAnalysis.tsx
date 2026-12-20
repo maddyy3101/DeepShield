@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Video, Image, Upload, CheckCircle2 } from 'lucide-react';
 import { videosApi } from '../../api/client';
 import { getErrorMessage } from '../../api/errorMessage';
+import GlowTile from '../../components/GlowTile';
+import StepTransition from '../../components/StepTransition';
 
 import { photoValidationError, usePhotoPreview } from '../../hooks/usePhotoPreview';
 
@@ -126,84 +128,88 @@ export default function IndividualAnalysis() {
         })}
       </div>
 
-      {step === 'type' && (
-        <div className="grid sm:grid-cols-2 gap-5">
-          {(['video', 'photo'] as const).map((t) => {
-            const Icon = t === 'video' ? Video : Image;
-            return (
-              <button
-                key={t}
-                onClick={() => selectMedia(t)}
-                className="group p-8 rounded-2xl border-2 border-border-subtle bg-bg-surface text-left transition-all hover:border-accent-trust hover:bg-accent-trust/5"
-              >
-                <Icon size={32} className="text-text-muted group-hover:text-accent-trust transition-colors" />
-                <h3 className="font-['Space_Grotesk'] font-bold text-lg mt-4 mb-2">
-                  Analyze {t === 'video' ? 'Video' : 'Photo'}
-                </h3>
-                <p className="text-sm text-text-muted">
-                  {t === 'video' ? 'MP4, AVI, MOV, MKV — temporal + spatial + frequency analysis.' : 'JPG, PNG: face-focused detector with a Grad-CAM heatmap.'}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {step === 'upload' && (
-        <div>
-          {error && <div role="alert" className="mb-4 p-3 rounded-lg bg-red-950/40 border border-accent-alert/30 text-sm text-accent-alert">{error}</div>}
-          <div
-            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={handleDrop}
-            onClick={() => fileRef.current?.click()}
-            className={`border-2 border-dashed rounded-2xl p-16 text-center cursor-pointer transition-colors ${dragOver ? 'border-accent-trust bg-accent-trust/5' : 'border-border-subtle bg-bg-surface hover:border-text-muted hover:bg-bg-surface-alt'}`}
-          >
-            <input ref={fileRef} type="file" accept={accept} className="hidden" onChange={(e) => { if (e.target.files?.[0]) handleFile(e.target.files[0]); e.target.value = ''; }} />
-            <Upload size={40} className={`${dragOver ? 'text-accent-trust' : 'text-text-muted'} mx-auto mb-4`} />
-            {file ? (
-              <>
-                {photoPreview && <img src={photoPreview} alt="Selected photo" className="max-h-32 max-w-full object-contain mx-auto mb-3 rounded-lg" />}
-                <p className="font-medium text-text-primary mb-1">{file.name}</p>
-                <p className="text-sm text-text-muted">{(file.size / 1e6).toFixed(2)} MB · Click to change</p>
-              </>
-            ) : (
-              <>
-                <p className="font-medium text-text-primary mb-1">Drop file here or click to browse</p>
-                <p className="text-sm text-text-muted">{mediaType === 'video' ? 'MP4, AVI, MOV, MKV — up to 2 GB' : 'JPG, PNG — up to 50 MB'}</p>
-              </>
-            )}
+      <StepTransition stepKey={step}>
+        {step === 'type' && (
+          <div className="grid sm:grid-cols-2 gap-5">
+            {(['video', 'photo'] as const).map((t, index) => {
+              const Icon = t === 'video' ? Video : Image;
+              return (
+                <GlowTile
+                  key={t}
+                  accent="trust"
+                  index={index}
+                  onClick={() => selectMedia(t)}
+                  className="p-8 rounded-2xl border-2 border-border-subtle bg-bg-surface text-left transition-colors hover:border-accent-trust hover:bg-accent-trust/5"
+                >
+                  <Icon size={32} className="text-text-muted group-hover:text-accent-trust transition-colors" />
+                  <h3 className="font-['Space_Grotesk'] font-bold text-lg mt-4 mb-2">
+                    Analyze {t === 'video' ? 'Video' : 'Photo'}
+                  </h3>
+                  <p className="text-sm text-text-muted">
+                    {t === 'video' ? 'MP4, AVI, MOV, MKV — temporal + spatial + frequency analysis.' : 'JPG, PNG: face-focused detector with a Grad-CAM heatmap.'}
+                  </p>
+                </GlowTile>
+              );
+            })}
           </div>
-          <div className="mt-6 flex gap-3">
-            <button onClick={() => setStep('type')} className="px-5 py-2.5 border border-border-subtle rounded-xl text-sm text-text-muted hover:text-text-primary transition-colors">Back</button>
-            <button
-              disabled={!file}
-              onClick={handleUploadAndAnalyze}
-              className="flex-1 py-2.5 bg-accent-trust text-bg-base font-semibold rounded-xl hover:opacity-90 transition-opacity disabled:opacity-40 text-sm"
+        )}
+
+        {step === 'upload' && (
+          <div>
+            {error && <div role="alert" className="mb-4 p-3 rounded-lg bg-red-950/40 border border-accent-alert/30 text-sm text-accent-alert">{error}</div>}
+            <div
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={handleDrop}
+              onClick={() => fileRef.current?.click()}
+              className={`border-2 border-dashed rounded-2xl p-16 text-center cursor-pointer transition-colors ${dragOver ? 'border-accent-trust bg-accent-trust/5' : 'border-border-subtle bg-bg-surface hover:border-text-muted hover:bg-bg-surface-alt'}`}
             >
-              {isPhoto && photoUploadId.current ? 'Retry analysis' : 'Upload & Analyze'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {step === 'analyzing' && (
-        <div className="text-center py-16">
-          <div className="relative w-20 h-20 mx-auto mb-8">
-            <div className="absolute inset-0 rounded-full border-2 border-border-subtle" />
-            <div className="absolute inset-0 rounded-full border-2 border-t-accent-trust motion-safe:animate-spin" />
-            <div className="absolute inset-3 rounded-full border border-dashed border-border-subtle motion-safe:animate-spin" style={{ animationDirection: 'reverse', animationDuration: '3s' }} />
-          </div>
-          <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-2">Analyzing evidence…</h2>
-          <p className="text-accent-trust text-sm font-medium mb-8">{isPhoto ? photoStage : analyzeMessages[analyzeIdx]}</p>
-          <div className="max-w-xs mx-auto">
-            <div className="h-1.5 bg-bg-surface-alt rounded-full overflow-hidden">
-              <div className="h-full bg-accent-trust rounded-full transition-all duration-300" style={{ width: `${uploadPct}%` }} />
+              <input ref={fileRef} type="file" accept={accept} className="hidden" onChange={(e) => { if (e.target.files?.[0]) handleFile(e.target.files[0]); e.target.value = ''; }} />
+              <Upload size={40} className={`${dragOver ? 'text-accent-trust' : 'text-text-muted'} mx-auto mb-4`} />
+              {file ? (
+                <>
+                  {photoPreview && <img src={photoPreview} alt="Selected photo" className="max-h-32 max-w-full object-contain mx-auto mb-3 rounded-lg" />}
+                  <p className="font-medium text-text-primary mb-1">{file.name}</p>
+                  <p className="text-sm text-text-muted">{(file.size / 1e6).toFixed(2)} MB · Click to change</p>
+                </>
+              ) : (
+                <>
+                  <p className="font-medium text-text-primary mb-1">Drop file here or click to browse</p>
+                  <p className="text-sm text-text-muted">{mediaType === 'video' ? 'MP4, AVI, MOV, MKV — up to 2 GB' : 'JPG, PNG — up to 50 MB'}</p>
+                </>
+              )}
             </div>
-            <p className="text-xs text-text-muted mt-2">{isPhoto ? `${uploadPct}%` : uploadPct < 100 ? `Uploading… ${uploadPct}%` : 'Running analysis…'}</p>
+            <div className="mt-6 flex gap-3">
+              <button onClick={() => setStep('type')} className="px-5 py-2.5 border border-border-subtle rounded-xl text-sm text-text-muted hover:text-text-primary transition-colors">Back</button>
+              <button
+                disabled={!file}
+                onClick={handleUploadAndAnalyze}
+                className="flex-1 py-2.5 bg-accent-trust text-bg-base font-semibold rounded-xl hover:opacity-90 transition-opacity disabled:opacity-40 text-sm"
+              >
+                {isPhoto && photoUploadId.current ? 'Retry analysis' : 'Upload & Analyze'}
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+
+        {step === 'analyzing' && (
+          <div className="text-center py-16">
+            <div className="relative w-20 h-20 mx-auto mb-8">
+              <div className="absolute inset-0 rounded-full border-2 border-border-subtle" />
+              <div className="absolute inset-0 rounded-full border-2 border-t-accent-trust motion-safe:animate-spin" />
+              <div className="absolute inset-3 rounded-full border border-dashed border-border-subtle motion-safe:animate-spin" style={{ animationDirection: 'reverse', animationDuration: '3s' }} />
+            </div>
+            <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-2">Analyzing evidence…</h2>
+            <p className="text-accent-trust text-sm font-medium mb-8">{isPhoto ? photoStage : analyzeMessages[analyzeIdx]}</p>
+            <div className="max-w-xs mx-auto">
+              <div className="h-1.5 bg-bg-surface-alt rounded-full overflow-hidden">
+                <div className="h-full bg-accent-trust rounded-full transition-all duration-300" style={{ width: `${uploadPct}%` }} />
+              </div>
+              <p className="text-xs text-text-muted mt-2">{isPhoto ? `${uploadPct}%` : uploadPct < 100 ? `Uploading… ${uploadPct}%` : 'Running analysis…'}</p>
+            </div>
+          </div>
+        )}
+      </StepTransition>
     </div>
   );
 }

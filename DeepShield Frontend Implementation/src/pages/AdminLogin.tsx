@@ -38,7 +38,7 @@ export default function AdminLogin() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <Link to="/" className="inline-flex items-center gap-2 mb-6">
-            <ScanFace size={28} className="text-accent-alert" />
+            <ScanFace size={28} className="text-accent-warn" />
             <span className="font-['Space_Grotesk'] font-bold text-xl text-text-primary">DeepShield</span>
           </Link>
           <div className="flex items-center justify-center gap-2 mb-3">

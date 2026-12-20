@@ -2,10 +2,11 @@ import { useRef, useState } from 'react';
 import type { AnalysisResponse } from '../types/api';
 import { ReportImage, useReportImage } from './ReportImage';
 
-export function HeatmapViewer({ analysisId, heatmaps, isPhoto = false }: {
+export function HeatmapViewer({ analysisId, heatmaps, isPhoto = false, filterAccent = 'trust' }: {
   analysisId: string;
   isPhoto?: boolean;
   heatmaps: AnalysisResponse['heatmaps'];
+  filterAccent?: 'alert' | 'trust';
 }) {
   const [selected, setSelected] = useState(0);
   const [sliderX, setSliderX] = useState(50);
@@ -23,6 +24,7 @@ export function HeatmapViewer({ analysisId, heatmaps, isPhoto = false }: {
     url ? <img src={url} alt={alt} className={className} /> : null
   );
   const originalUrl = original?.url ?? (!isPhoto && original?.failed ? overlay?.url : undefined);
+  const selectedFilterClass = filterAccent === 'alert' ? 'bg-accent-alert text-white' : 'bg-accent-trust text-bg-base';
 
   const handleSliderMove = (e: React.MouseEvent) => {
     if (!containerRef.current) return;
@@ -34,7 +36,7 @@ export function HeatmapViewer({ analysisId, heatmaps, isPhoto = false }: {
     <div>
       <div className="flex gap-2 mb-4">
         {(isPhoto ? ['original', 'overlay', 'split'] as const : ['overlay', 'split'] as const).map((m) => (
-          <button key={m} onClick={() => setMode(m)} className={`text-xs px-3 py-1 rounded-lg ${mode === m ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted'}`}>
+          <button key={m} data-glow={filterAccent} onClick={() => setMode(m)} className={`text-xs px-3 py-1 rounded-lg ${mode === m ? selectedFilterClass : 'bg-bg-surface border border-border-subtle text-text-muted'}`}>
             {m === 'original' ? 'Original' : m === 'overlay' ? 'Heatmap overlay' : 'Split slider'}
           </button>
         ))}

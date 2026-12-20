@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ScanFace, ScanEye, FileText, LogOut } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 
@@ -9,13 +9,7 @@ const navItems = [
 
 export default function IndividualNav() {
   const location = useLocation();
-  const navigate = useNavigate();
   const { user, logout } = useAuthStore();
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login-individual');
-  };
 
   return (
     <header className="bg-bg-surface border-b border-border-subtle sticky top-0 z-40">
@@ -46,7 +40,7 @@ export default function IndividualNav() {
         <div className="flex items-center gap-3">
           <span className="text-xs text-text-muted hidden sm:block">{user?.name}</span>
           <span className="text-xs px-2 py-0.5 rounded bg-accent-trust/10 border border-accent-trust/20 text-accent-trust">Individual</span>
-          <button onClick={handleLogout} className="p-1.5 text-text-muted hover:text-text-primary transition-colors" title="Log out">
+          <button onClick={logout} className="p-1.5 rounded-lg text-text-muted hover:text-text-primary transition-colors" title="Log out">
             <LogOut size={16} />
           </button>
         </div>

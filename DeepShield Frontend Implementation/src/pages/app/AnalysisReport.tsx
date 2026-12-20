@@ -205,7 +205,7 @@ export default function AnalysisReport() {
         <div className="mb-8">
           <h2 className="font-['Space_Grotesk'] text-xl font-bold mb-4">{isPhoto ? 'Face heatmaps' : 'Suspicious frame heatmaps'}</h2>
           <div className="p-6 rounded-2xl bg-bg-surface border border-border-subtle">
-            <HeatmapViewer key={analysis.id} analysisId={analysis.id} heatmaps={analysis.heatmaps} isPhoto={isPhoto} />
+            <HeatmapViewer key={analysis.id} analysisId={analysis.id} heatmaps={analysis.heatmaps} isPhoto={isPhoto} filterAccent="alert" />
           </div>
         </div>
       )}

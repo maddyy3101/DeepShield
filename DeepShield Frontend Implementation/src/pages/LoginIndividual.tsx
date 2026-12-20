@@ -52,7 +52,7 @@ export default function LoginIndividual() {
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <Link to="/" className="inline-flex items-center gap-2 mb-6">
-            <ScanFace size={28} className="text-accent-alert" />
+            <ScanFace size={28} className="text-accent-trust" />
             <span className="font-['Space_Grotesk'] font-bold text-xl text-text-primary">DeepShield</span>
           </Link>
           <div className="flex items-center justify-center gap-2 mb-5">
@@ -126,10 +126,12 @@ export default function LoginIndividual() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-text-muted mb-1.5">Password</label>
+                  <label htmlFor="individual-register-password" className="block text-xs font-medium text-text-muted mb-1.5">Password</label>
                   <div className="relative">
                     <input
-                      type={showPw ? 'text' : 'password'} required value={regForm.password}
+                      id="individual-register-password"
+                      aria-describedby="individual-register-password-hint"
+                      type={showPw ? 'text' : 'password'} required minLength={8} maxLength={128} value={regForm.password}
                       onChange={(e) => setRegForm({ ...regForm, password: e.target.value })}
                       placeholder="••••••••"
                       className="w-full bg-bg-surface-alt border border-border-subtle rounded-lg px-4 py-2.5 pr-10 text-sm text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-trust transition-colors"
@@ -138,6 +140,7 @@ export default function LoginIndividual() {
                       {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
+                  <p id="individual-register-password-hint" className="mt-1.5 text-xs text-text-muted">Use 8–128 characters.</p>
                 </div>
                 <button
                   type="submit" disabled={loading}

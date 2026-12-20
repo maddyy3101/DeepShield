@@ -9,11 +9,11 @@
   transition: box-shadow 0.35s var(--glow-ease), transform 0.35s var(--glow-ease),
     color 0.15s, background-color 0.15s, border-color 0.15s, opacity 0.15s;
 
-  &[class*="bg-accent-alert"], &[class*="text-accent-alert"] {
+  &[data-glow="alert"], &[class*="bg-accent-alert"], &[class*="text-accent-alert"] {
     --glow: 225 29 46;
   }
 
-  &[class*="bg-accent-warn"], &[class*="text-accent-warn"] {
+  &[data-glow="warn"], &[class*="bg-accent-warn"], &[class*="text-accent-warn"] {
     --glow: 245 166 35;
   }
 

@@ -29,7 +29,7 @@ export default function AdminUsers() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search users…"
-          className="bg-bg-surface border border-border-subtle rounded-lg px-4 py-2 text-sm text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-trust transition-colors w-56"
+          className="bg-bg-surface border border-border-subtle rounded-lg px-4 py-2 text-sm text-text-primary placeholder-text-muted focus:outline-none focus:border-accent-warn transition-colors w-56"
         />
       </div>
 

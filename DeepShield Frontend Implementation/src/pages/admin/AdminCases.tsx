@@ -29,8 +29,9 @@ export default function AdminCases() {
         {['ALL', 'PENDING', 'PROCESSING', 'COMPLETED', 'FAILED'].map((f) => (
           <button
             key={f}
+            data-glow="warn"
             onClick={() => setFilter(f)}
-            className={`text-xs px-3 py-1 rounded-lg transition-colors ${filter === f ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}
+            className={`text-xs px-3 py-1 rounded-lg transition-colors ${filter === f ? 'bg-accent-warn text-bg-base' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}
           >
             {f}
           </button>
@@ -41,9 +42,10 @@ export default function AdminCases() {
         {([['ALL', 'All'], ['VIDEO', 'Video'], ['IMAGE', 'Photo']] as const).map(([value, label]) => (
           <button
             key={value}
+            data-glow="warn"
             aria-pressed={mediaFilter === value}
             onClick={() => setMediaFilter(value)}
-            className={`text-xs px-3 py-1 rounded-lg transition-colors ${mediaFilter === value ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}
+            className={`text-xs px-3 py-1 rounded-lg transition-colors ${mediaFilter === value ? 'bg-accent-warn text-bg-base' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}
           >
             {label}
           </button>

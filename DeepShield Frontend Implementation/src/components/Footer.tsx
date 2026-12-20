@@ -43,8 +43,8 @@ export default function Footer() {
         <div className="border-t border-border-subtle pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
           <p className="text-xs text-text-muted">© 2025 DeepShield. All rights reserved.</p>
           <div className="flex items-center gap-4">
-            {['GitHub', 'LinkedIn', 'Contact'].map((label) => (
-              <a key={label} href="#" className="text-text-muted hover:text-text-primary transition-colors flex items-center gap-1 text-xs">
+            {[['GitHub', 'https://github.com/maddyy3101/DeepShield'], ['LinkedIn', 'https://www.linkedin.com/in/madhesh-pr'], ['Contact', '#']].map(([label, href]) => (
+              <a key={label} href={href} className="text-text-muted hover:text-text-primary transition-colors flex items-center gap-1 text-xs">
                 <ExternalLink size={14} /> {label}
               </a>
             ))}

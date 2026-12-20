@@ -32,8 +32,9 @@ export default function AdminAuditLog() {
         {actions.map((a) => (
           <button
             key={a}
+            data-glow="warn"
             onClick={() => setActionFilter(a)}
-            className={`text-xs px-3 py-1 rounded-lg transition-colors ${actionFilter === a ? 'bg-accent-alert text-white' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}
+            className={`text-xs px-3 py-1 rounded-lg transition-colors ${actionFilter === a ? 'bg-accent-warn text-bg-base' : 'bg-bg-surface border border-border-subtle text-text-muted hover:text-text-primary'}`}
           >
             {a}
           </button>
